@@ -10,14 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: lume
+        working-directory: kosh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: lume/package-lock.json
+          cache-dependency-path: kosh/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npx tsc --noEmit
       - run: npx jest --ci --forceExit

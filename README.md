@@ -71,7 +71,7 @@ These are sensitive permissions that Play Store policy restricts, which is why K
 Requirements: Node 22, JDK 17, Android SDK.
 
 ```bash
-cd lume
+cd kosh
 npm ci
 npx expo run:android          # debug build on a connected device/emulator
 # or
@@ -80,7 +80,7 @@ cd android && ./gradlew assembleRelease
 
 `android/` is committed; do not run `expo prebuild` (it would overwrite the manual native changes).
 
-Tests: `cd lume && npm test` (also `npx tsc --noEmit`).
+Tests: `cd kosh && npm test` (also `npx tsc --noEmit`).
 
 ### Release signing
 
@@ -97,14 +97,14 @@ keytool -genkeypair -v -storetype PKCS12 -keystore kosh-release.jks \
 Releases are built and signed locally, then attached to a GitHub Release:
 
 ```bash
-cd lume/android
+cd kosh/android
 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a   # with the four KOSH_* variables set
 sha256sum app/build/outputs/apk/release/app-release.apk
 ```
 
 ## Architecture
 
-capture (notification / SMS / manual) -> parse (regex, else LLM) -> dedup -> attribute (own account / contact) -> transfer detection -> categorize -> budgets and insights. Storage is WatermelonDB (SQLite) with amounts as integer paise. App code is in `lume/src`, screens in `lume/app` (Expo Router).
+capture (notification / SMS / manual) -> parse (regex, else LLM) -> dedup -> attribute (own account / contact) -> transfer detection -> categorize -> budgets and insights. Storage is WatermelonDB (SQLite) with amounts as integer paise. App code is in `kosh/src`, screens in `kosh/app` (Expo Router).
 
 ## Contributing
 

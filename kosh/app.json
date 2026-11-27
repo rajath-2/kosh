@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Kosh",
+    "userInterfaceStyle": "automatic",
+    "slug": "kosh",
+    "scheme": "kosh",
+    "version": "1.0.2",
+    "web": {
+      "bundler": "metro"
+    },
+    "android": {
+      "package": "com.kosh.budget",
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "RECEIVE_SMS",
+        "READ_SMS",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_DATA_SYNC",
+        "BIND_NOTIFICATION_LISTENER_SERVICE",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-sms-listener",
+      "expo-local-authentication",
+      ["expo-image-picker", { "photosPermission": "Kosh reads receipt photos you choose to split a bill.", "cameraPermission": "Kosh uses the camera to photograph receipts for bill splitting.", "microphonePermission": false }],
+      "./plugins/with-allow-backup",
+      "expo-splash-screen"
+    ]
+  }
+}
