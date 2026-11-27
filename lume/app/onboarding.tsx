@@ -7,6 +7,7 @@ import { openNotificationSettings } from '@/capture/NotificationListener';
 import { readPermissions } from '@/onboarding/permissions';
 import { LumeButton } from '@/components/LumeButton';
 import { LumeChip } from '@/components/LumeChip';
+import { useBackupRestore } from '@/backup/useBackupRestore';
 import { enableSmsCapture } from '@/capture/enableSmsCapture';
 import { requestNotificationPermission } from '@/notifications/requestNotificationPermission';
 import { createOwnAccount } from '@/accounts/OwnAccountService';
@@ -25,6 +26,8 @@ export default function OnboardingScreen() {
   const [postOk, setPostOk] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Coming from a backup: it already holds the accounts, so a successful restore finishes setup.
+  const restore = useBackupRestore({ confirm: false, onRestored: async () => { await markOnboardingDone(); router.replace('/(tabs)'); } });
 
   // Show what's already granted, and re-check when the user comes back from a system settings screen.
   useEffect(() => {
@@ -86,7 +89,12 @@ export default function OnboardingScreen() {
 
         <LumeButton label="Continue" disabled={!valid || saving} onPress={finish} />
         {!!error && <Text accessibilityRole="alert" style={[typography.bodyLg, { color: c.error }]}>{error}</Text>}
+
+        <Text style={[typography.labelCaps, { color: c.onSurfaceVariant, marginTop: spacing.stackGapMd }]}>USED KOSH BEFORE?</Text>
+        <LumeButton label={restore.busy ? 'Restoring…' : 'Restore from a backup'} tonal disabled={restore.busy || saving} onPress={restore.start} />
+        {!!restore.error && <Text accessibilityRole="alert" style={[typography.bodyLg, { color: c.error }]}>{restore.error}</Text>}
       </ScrollView>
+      {restore.sheet}
     </KeyboardAvoidingView>
   );
 }
