@@ -87,15 +87,20 @@ Tests: `cd lume && npm test` (also `npx tsc --noEmit`).
 Without signing env vars, `assembleRelease` produces a debug-signed APK (fine locally). To sign, set:
 `LUME_KEYSTORE_PATH`, `LUME_STORE_PASSWORD`, `LUME_KEY_ALIAS`, `LUME_KEY_PASSWORD`.
 
-Generate a keystore (never commit it; `*.jks` is gitignored):
+Generate a keystore (never commit it; `*.jks` is gitignored) and keep it backed up: an update only installs over an existing copy when it is signed with the same key.
 
 ```bash
-keytool -genkeypair -v -storetype PKCS12 -keystore lume-release.jks \
-  -alias lume -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 lume-release.jks   # value for the ANDROID_KEYSTORE_BASE64 secret
+keytool -genkeypair -v -storetype PKCS12 -keystore kosh-release.jks \
+  -alias kosh -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-The workflow `.github/workflows/release.yml` runs on tags `v*`: tests, `tsc`, release build, and uploads the APK to the GitHub Release. Repository secrets: `ANDROID_KEYSTORE_BASE64`, `LUME_STORE_PASSWORD`, `LUME_KEY_ALIAS`, `LUME_KEY_PASSWORD`.
+Releases are built and signed locally, then attached to a GitHub Release:
+
+```bash
+cd lume/android
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a   # with the four LUME_* variables set
+sha256sum app/build/outputs/apk/release/app-release.apk
+```
 
 ## Architecture
 
