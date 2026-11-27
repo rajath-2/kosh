@@ -1,0 +1,5 @@
+<resources>
+  <string name="app_name">Kosh</string>
+  <!-- Follow the system light/dark setting (expo-system-ui defaults to "light"). Keep in sync with app.json userInterfaceStyle. -->
+  <string name="expo_system_ui_user_interface_style" translatable="false">automatic</string>
+</resources>
