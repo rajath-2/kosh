@@ -105,12 +105,12 @@ android {
             keyPassword 'android'
         }
         // Release signing is driven by env vars (CI secrets); absent locally, release falls back to debug signing.
-        if (System.getenv('LUME_KEYSTORE_PATH')) {
+        if (System.getenv('KOSH_KEYSTORE_PATH')) {
             release {
-                storeFile file(System.getenv('LUME_KEYSTORE_PATH'))
-                storePassword System.getenv('LUME_STORE_PASSWORD')
-                keyAlias System.getenv('LUME_KEY_ALIAS')
-                keyPassword System.getenv('LUME_KEY_PASSWORD')
+                storeFile file(System.getenv('KOSH_KEYSTORE_PATH'))
+                storePassword System.getenv('KOSH_STORE_PASSWORD')
+                keyAlias System.getenv('KOSH_KEY_ALIAS')
+                keyPassword System.getenv('KOSH_KEY_PASSWORD')
             }
         }
     }
@@ -119,7 +119,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            signingConfig System.getenv('LUME_KEYSTORE_PATH') ? signingConfigs.release : signingConfigs.debug
+            signingConfig System.getenv('KOSH_KEYSTORE_PATH') ? signingConfigs.release : signingConfigs.debug
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
