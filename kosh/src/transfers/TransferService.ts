@@ -69,3 +69,58 @@ async function cancelFallbacks(ids: string[]): Promise<void> {
     try { await cancelFallback(id); } catch (e) { console.error('fallback cancel failed', e); }
   }
 }
+
+// Bank SMS for the two legs can arrive hours apart; a manual mark searches this far for the other leg.
+export const MANUAL_PAIR_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * User says "this is a transfer between my accounts". Marks the row internal_transfer and links the closest unlinked
+ * opposite leg (same amount, another own account, within MANUAL_PAIR_WINDOW_MS) whatever it was categorized as.
+ * Returns 'paired' | 'single', or null when refused (bill-split row or already linked).
+ */
+export async function markAsTransfer(id: string, db: Database = defaultDatabase): Promise<'paired' | 'single' | null> {
+  const txns = db.get<Transaction>('transactions');
+  const internalId = await systemCategoryId('internal_transfer', db);
+  let linked: string[] = [];
+  const result = await db.write(async () => {
+    const txn = await txns.find(id);
+    if (txn.linkedTransactionId || txn.billSplitId || txn.sourcePackage === 'bill_split') return null;
+    const mark = (t: Transaction, other: string | null) => t.prepareUpdate(x => {
+      x.categoryId = internalId; x.status = 'categorized'; x.confidence = 1; x.linkedTransactionId = other;
+    });
+    let other: Transaction | undefined;
+    if (txn.accountRefType === 'own_account' && txn.accountRef) {
+      const at = txn.occurredAt.getTime();
+      const opposite = await txns.query(
+        Q.where('direction', txn.direction === 'debit' ? 'credit' : 'debit'), Q.where('amount', txn.amount),
+        Q.where('account_ref_type', 'own_account'), Q.where('linked_transaction_id', null), Q.where('bill_split_id', null),
+        Q.where('occurred_at', Q.between(at - MANUAL_PAIR_WINDOW_MS, at + MANUAL_PAIR_WINDOW_MS)),
+      ).fetch();
+      // Only one row has txn's direction, so any pair found includes txn.
+      const row = (t: Transaction) => ({ id: t.id, amount: t.amount, direction: t.direction, accountRef: t.accountRef,
+        accountRefType: t.accountRefType, linkedTransactionId: null, occurredAt: t.occurredAt.getTime() });
+      const pair = findPair([txn, ...opposite].map(row), MANUAL_PAIR_WINDOW_MS);
+      other = pair ? opposite.find(t => t.id === (pair.debitId === id ? pair.creditId : pair.debitId)) : undefined;
+    }
+    await db.batch(mark(txn, other?.id ?? null), ...(other ? [mark(other, id)] : []));
+    linked = other ? [id, other.id] : [id];
+    return other ? 'paired' as const : 'single' as const;
+  });
+  await cancelFallbacks(linked);
+  return result;
+}
+
+/** Undoes a wrong transfer mark: both legs unlinked and sent back to needs review. */
+export async function unmarkTransfer(id: string, db: Database = defaultDatabase): Promise<void> {
+  const txns = db.get<Transaction>('transactions');
+  const internalId = await systemCategoryId('internal_transfer', db);
+  const uncategorizedId = await systemCategoryId('uncategorized', db);
+  await db.write(async () => {
+    const txn = await txns.find(id);
+    if (txn.categoryId !== internalId) return;
+    const other = txn.linkedTransactionId ? await txns.find(txn.linkedTransactionId).catch(() => null) : null;
+    await db.batch(...[txn, ...(other && other.categoryId === internalId ? [other] : [])].map(t => t.prepareUpdate(x => {
+      x.categoryId = uncategorizedId; x.status = 'needs_review'; x.confidence = null; x.linkedTransactionId = null;
+    })));
+  });
+}

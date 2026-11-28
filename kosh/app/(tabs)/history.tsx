@@ -12,6 +12,7 @@ import { TransactionRow } from '@/components/TransactionRow';
 import { NeedsReviewHeader } from '@/components/NeedsReviewSection';
 import { useTransactions } from '@/hooks/useTransactions';
 import { deleteTransaction } from '@/transactions/TransactionService';
+import { unmarkTransfer } from '@/transfers/TransferService';
 import { groupByDay } from '@/format/dayGroups';
 import { useKoshTheme } from '@/theme/theme';
 import { spacing, typography } from '@/theme/tokens';
@@ -83,6 +84,8 @@ export default function HistoryScreen() {
         ]);
         const more = () => Alert.alert('More', undefined, [
           ...(canLabel ? [{ text: 'Label recipient', onPress: () => setLabelTxn(item) }] : []),
+          ...(categories[item.categoryId]?.systemKey === 'internal_transfer'
+            ? [{ text: 'Not a transfer', onPress: () => { unmarkTransfer(item.id).catch(e => console.error('unmark transfer failed', e)); } }] : []),
           { text: 'Delete', style: 'destructive' as const, onPress: remove }, { text: 'Cancel', style: 'cancel' as const },
         ]);
         // Linked rows can't be recategorized, but can still be deleted (the service unlinks the other leg).

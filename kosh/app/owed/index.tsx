@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useDatabase } from '@/db/provider';
 import { useReceivables } from '@/hooks/useReceivables';
 import {
-  deleteReceivable, markSettled, outstanding, receivableKey, recordRepayment, reopen, summarizeByPerson, totalOutstanding, writtenOff,
+  deleteReceivable, markSettled, outstanding, personKeyOf, recordRepayment, reopen, summarizeByPerson, totalOutstanding, updateAmount, writtenOff,
 } from '@/receivables/ReceivableService';
 import { toPaise } from '@/billsplit/BillSplitService';
 import type Receivable from '@/db/models/Receivable';
@@ -27,14 +27,15 @@ export default function OwedScreen() {
   const [adding, setAdding] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showSettled, setShowSettled] = useState(false);
-  const [repaying, setRepaying] = useState<Receivable | null>(null);
+  const [sheet, setSheet] = useState<{ r: Receivable; mode: 'repay' | 'edit' } | null>(null);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const people = summarizeByPerson(rows);
   const settled = rows.filter(r => !!r.settledAt);
-  const entriesOf = (key: string) => rows.filter(r => !r.settledAt && receivableKey(r) === key);
+  const keyOf = personKeyOf(rows);
+  const entriesOf = (key: string) => rows.filter(r => !r.settledAt && keyOf(r) === key);
 
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -49,13 +50,17 @@ export default function OwedScreen() {
     { text: 'Cancel', style: 'cancel' },
     { text: 'Write off', style: 'destructive', onPress: () => act(() => markSettled(r.id, db)) },
   ]);
-  const openRepay = (r: Receivable) => { setRepaying(r); setAmount((outstanding(r) / 100).toFixed(2)); setError(''); };
-  const submitRepay = () => {
-    if (!repaying || busy) return;
+  const openSheet = (r: Receivable, mode: 'repay' | 'edit') => {
+    setSheet({ r, mode }); setAmount(((mode === 'repay' ? outstanding(r) : r.amount) / 100).toFixed(2)); setError('');
+  };
+  const submitSheet = () => {
+    if (!sheet || busy) return;
+    const { r, mode } = sheet;
     const paise = toPaise(amount);
     if (!Number.isSafeInteger(paise) || paise <= 0) return setError('Enter an amount greater than zero.');
-    if (paise > outstanding(repaying)) return setError(`That is more than the ${formatINR(outstanding(repaying))} outstanding.`);
-    act(async () => { await recordRepayment(repaying.id, paise, db); setRepaying(null); });
+    if (mode === 'repay' && paise > outstanding(r)) return setError(`That is more than the ${formatINR(outstanding(r))} outstanding.`);
+    if (mode === 'edit' && paise < r.amountRepaid) return setError(`${formatINR(r.amountRepaid)} is already repaid; the amount can't be less.`);
+    act(async () => { await (mode === 'repay' ? recordRepayment(r.id, paise, db) : updateAmount(r.id, paise, db)); setSheet(null); });
   };
 
   const money = (p: number, color: string) => <Text style={[typography.bodyLgSemibold, { color, fontFamily: fonts.monetary }]}>{formatINR(p)}</Text>;
@@ -76,7 +81,8 @@ export default function OwedScreen() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.stackGapSm }}>
         {isSettled ? link('Reopen', () => act(() => reopen(r.id, db))) : <>
           {link('Paid back', () => act(() => recordRepayment(r.id, outstanding(r), db)))}
-          {link('Part payment', () => openRepay(r))}
+          {link('Part payment', () => openSheet(r, 'repay'))}
+          {link('Edit amount', () => openSheet(r, 'edit'))}
           {link('Write off', () => confirmWriteOff(r), c.onSurfaceVariant)}
         </>}
         {link('Delete', () => confirmDelete(r), c.error)}
@@ -123,12 +129,12 @@ export default function OwedScreen() {
         <KoshButton label="Add money owed" onPress={() => setAdding(true)} />
       </View>
       <AddOwedSheet visible={adding} onClose={() => setAdding(false)} />
-      <BlurSheet visible={!!repaying} onClose={() => setRepaying(null)}>
+      <BlurSheet visible={!!sheet} onClose={() => setSheet(null)}>
         <View style={{ padding: spacing.containerPadding, gap: spacing.stackGapMd }}>
-          <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>Record repayment</Text>
+          <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>{sheet?.mode === 'edit' ? `Edit amount · ${sheet.r.personName}` : 'Record repayment'}</Text>
           <KoshInput label="Amount (₹)" mono keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
           {!!error && <Text accessibilityRole="alert" style={[typography.bodyLg, { color: c.error }]}>{error}</Text>}
-          <KoshButton label="Save" disabled={busy} onPress={submitRepay} />
+          <KoshButton label="Save" disabled={busy} onPress={submitSheet} />
         </View>
       </BlurSheet>
     </View>

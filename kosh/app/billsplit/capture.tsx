@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { router } from 'expo-router';
 import { pickReceiptImage } from '@/billsplit/pickReceiptImage';
 import { recognizeText } from '@/billsplit/OCRService';
-import { buildItemsPrompt, EXTRACT_MAX_TOKENS, parseItemsResponse } from '@/billsplit/BillSplitService';
+import { buildItemsPrompt, checkTotals, EXTRACT_MAX_TOKENS, parseItemsResponse, parseReceiptText, type BillExtract } from '@/billsplit/BillSplitService';
 import { complete, release } from '@/llm/LlamaService';
 import { isModelReady } from '@/llm/model';
 import { useKoshTheme } from '@/theme/theme';
@@ -26,11 +26,17 @@ export default function BillCaptureScreen() {
       let data = '';
       try {
         ocr = await recognizeText(uri);
-        if (ocr.trim() && isModelReady()) {
+        // Rule parser first (instant); the model only runs when its result doesn't add up to the printed total.
+        const rules = ocr.trim() ? parseReceiptText(ocr) : null;
+        let model: BillExtract | null = null;
+        if (ocr.trim() && !(rules && checkTotals(rules).ok) && isModelReady()) {
           setBusy('Extracting items…');
-          const extract = parseItemsResponse(await complete(buildItemsPrompt(ocr), EXTRACT_MAX_TOKENS).finally(() => { release().catch(() => {}); }));
-          if (extract) data = JSON.stringify(extract);
+          model = parseItemsResponse(await complete(buildItemsPrompt(ocr), EXTRACT_MAX_TOKENS)
+            .catch(e => { console.error('model extraction failed', e); return ''; })
+            .finally(() => { release().catch(() => {}); }));
         }
+        const extract = (model && checkTotals(model).ok ? model : null) ?? rules ?? model;
+        if (extract) data = JSON.stringify(extract);
       } catch (e) {
         console.error('bill extraction failed', e);
       }

@@ -1,6 +1,6 @@
 import { makeTestDb } from '@/test/db';
 import {
-  addReceivable, recordRepayment, markSettled, reopen, deleteReceivable, outstanding, writtenOff, summarizeByPerson, totalOutstanding,
+  addReceivable, recordRepayment, markSettled, reopen, deleteReceivable, outstanding, writtenOff, summarizeByPerson, totalOutstanding, updateAmount,
 } from '../ReceivableService';
 import { monthlySpend } from '@/totals/totals';
 
@@ -64,4 +64,36 @@ test('"Paid back" settles in one step; reopening a fully paid entry owes the ful
   await reopen(r.id, db);
   expect(r).toMatchObject({ settledAt: null, amountRepaid: 0 });
   expect(outstanding(r)).toBe(1000);
+});
+
+test('a name-only row joins the contact-linked tile with the same name', () => {
+  const s = summarizeByPerson([row('Asha', 1000, 0, 'c1'), row('asha', 500)]);
+  expect(s.map(x => [x.personKey, x.outstanding, x.openCount])).toEqual([['c1', 1500, 2]]);
+});
+
+test('adding for someone with an open manual entry tops it up; settled or other people get a new entry', async () => {
+  const db = await makeTestDb();
+  const a = await addReceivable({ personName: 'Asha', amount: 1000, note: 'lunch' }, db);
+  await recordRepayment(a.id, 300, db);
+  const again = await addReceivable({ personName: ' asha ', contactId: 'c1', amount: 500, note: 'cab' }, db);
+  expect(again.id).toBe(a.id);
+  expect(a).toMatchObject({ amount: 1500, amountRepaid: 300, contactId: 'c1', note: 'lunch; cab' });
+  expect(outstanding(a)).toBe(1200);
+  await addReceivable({ personName: 'Bob', amount: 100 }, db);
+  await markSettled(a.id, db);
+  const fresh = await addReceivable({ personName: 'Asha', amount: 200 }, db);
+  expect(fresh.id).not.toBe(a.id);
+  expect(await db.get('receivables').query().fetchCount()).toBe(3);
+});
+
+test('updateAmount edits what is owed; never below repaid; equal to repaid settles', async () => {
+  const db = await makeTestDb();
+  const r = await addReceivable({ personName: 'Asha', amount: 1000 }, db);
+  await recordRepayment(r.id, 400, db);
+  await updateAmount(r.id, 1500, db);
+  expect(outstanding(r)).toBe(1100);
+  await expect(updateAmount(r.id, 300, db)).rejects.toThrow('repaid');
+  await expect(updateAmount(r.id, 0, db)).rejects.toThrow();
+  await updateAmount(r.id, 400, db);
+  expect(r.settledAt).toBeInstanceOf(Date);
 });

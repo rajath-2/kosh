@@ -100,6 +100,8 @@ export class CaptureService {
     if (adopted) {
       try { await recomputeForAccounts([adopted.accountRef], this.database); }
       catch (e) { console.error('balance recompute failed', e); }
+      // The row only now has an account (it came from an unlinked notification), so it can pair with the other leg.
+      try { await runPairMatching(this.database); } catch (e) { console.error('transfer detection failed', e); }
     }
     // 3. Source attribution — outside the write block (it opens its own)
     if (created) {

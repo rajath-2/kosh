@@ -58,6 +58,80 @@ export function parseItemsResponse(raw: string): BillExtract | null {
   return { items, tax: amt(j.tax), tip: amt(j.tip), total: amt(j.total) };
 }
 
+// ---- OCR text -> rows -> items (no LLM) ----
+
+type OcrLine = { text: string; frame?: { top: number; left: number; height: number } };
+const mid = (l: OcrLine) => l.frame!.top + l.frame!.height / 2;
+
+// ML Kit returns receipts column by column (all names, then all prices). Rebuild printed rows from line positions:
+// lines whose vertical centres are within half a line height share a row, read left to right.
+// shortcut: assumes the photo is roughly level; a strongly tilted receipt can still split rows, deskew if that shows up.
+export function layoutRows(lines: OcrLine[]): string[] {
+  if (lines.some(l => !l.frame)) return lines.map(l => l.text);
+  const rows: OcrLine[][] = [];
+  for (const l of [...lines].sort((a, b) => mid(a) - mid(b))) {
+    const row = rows[rows.length - 1];
+    if (row && Math.abs(mid(l) - mid(row[0]!)) <= Math.min(l.frame!.height, row[0]!.frame!.height) / 2) row.push(l);
+    else rows.push([l]);
+  }
+  return rows.map(r => r.sort((a, b) => a.frame!.left - b.frame!.left).map(l => l.text).join('  '));
+}
+
+const NUM = /^\d[\d,.]*$/;
+const CURRENCY = /\b(?:rs|inr)\b[.,]?|₹/gi; // "Rs." often OCRs as its own word, or as "Rs,"
+const META = /\b(ph|phone|mob(ile)?|gstin|fssai|cin|sac|hsn|bill\s*no|inv(oice)?|table|date|time|token|kot|order|cover|pax|guest|cashier|waiter|steward|server|qty|items?\s*count|total\s*(qty|items?|quantity))\b/i;
+const SKIP = /sub\s*-?\s*total|discount|round(ed)?\s*off|\bcash\b|change|balance|\bcard\b|\bupi\b|\bpaid\b|tender|sav(ed|ings)/i;
+const FINAL = /grand\s*total|net\s*(amt|amount|anount|payable)|amount\s*(payable|due)|bill\s*amount|to\s*pay|rounded/i;
+const TOTAL = /total/i;
+const TAX = /\b(c|s|i|u)?[g8]st\b|\bvat\b|\btax|\bcess\b|service\s*charge/i; // 8ST: OCR of GST
+const TIP = /\btip\b|gratuity/i;
+
+// "1.917.17" is OCR for 1,917.17: every dot but the last is a thousands separator.
+const money = (t: string) => toPaise(/^\d{1,3}(\.\d{3})+\.\d{1,2}$/.test(t) ? t.replace(/\.(?=.*\.)/g, ',') : t);
+const qtyOf = (t: string | undefined) => (t && /^\d{1,2}(\.0+)?$/.test(t) ? parseInt(t, 10) : 0);
+
+// Deterministic receipt parser. Rows are "label n n n": the last number is the line total, a small whole number two
+// before it (or before a lone total) is the quantity. A tilted photo can push trailing numbers onto the next row, so a
+// numbers-only row continues an item row that has fewer than three numbers. Items end at the first total/tax row;
+// tax rows count until the final total (later GST-details tables repeat taxable amounts); total = largest total row.
+export function parseReceiptText(text: string): BillExtract | null {
+  const rows: { label: string; nums: string[] }[] = [];
+  for (const line of text.split('\n')) {
+    const tokens = line.replace(CURRENCY, ' ').replace(/\/-/g, '').trim().split(/\s+/).filter(Boolean);
+    const nums: string[] = [];
+    while (tokens.length && NUM.test(tokens[tokens.length - 1]!)) nums.unshift(tokens.pop()!);
+    const label = tokens.join(' ').replace(/[:\-=@x*]+$/i, '').trim();
+    const prev = rows[rows.length - 1];
+    if (!label && nums.length && prev?.label && prev.nums.length > 0 && prev.nums.length < 3) { prev.nums.push(...nums); continue; }
+    rows.push({ label, nums });
+  }
+  const items: BillItem[] = [];
+  let tax = 0, tip = 0, total = 0, itemsDone = false, finalSeen = false;
+  for (const row of rows) {
+    // Columns are at most qty, rate, amount: earlier numbers are part of the name ("JOIE ALMOND MRP 60 2.00 57.14 114.28").
+    const nums = row.nums.slice(-3);
+    const label = [row.label, ...row.nums.slice(0, -3)].join(' ').trim();
+    if (!nums.length || !/[a-z]{2,}/i.test(label) || META.test(label)) continue;
+    const last = nums[nums.length - 1]!;
+    const whole = last.split(/\.(?=\d{1,2}$)/)[0]!.replace(/\D/g, '');
+    // Phone numbers, ids, HSN codes: over ₹9,99,999, or a 5+ digit number with no paise.
+    if (whole.length > 6 || (whole.length >= 5 && !/\.\d{1,2}$/.test(last))) continue;
+    const amount = money(last);
+    if (!Number.isSafeInteger(amount) || amount <= 0) continue;
+    if (SKIP.test(label)) { itemsDone = true; continue; }
+    if (TAX.test(label)) { if (!finalSeen) tax += amount; itemsDone = true; continue; }
+    if (TIP.test(label)) { tip += amount; continue; }
+    if (FINAL.test(label) || TOTAL.test(label)) { total = Math.max(total, amount); finalSeen ||= FINAL.test(label); itemsDone = true; continue; }
+    if (itemsDone) continue;
+    // Quantity is a column before the amount, or leads the row ("2 Masala Dosa 160").
+    const lead = /^(\d{1,2})\s+(?=[a-z])/i.exec(label);
+    const q = qtyOf(nums.length >= 3 ? nums[nums.length - 3] : nums.length === 2 ? nums[0] : undefined) || (lead ? parseInt(lead[1]!, 10) : 1);
+    items.push({ name: lead ? label.slice(lead[0].length) : label, price: amount, quantity: q >= 1 ? q : 1 });
+  }
+  if (items.length === 0) return null;
+  return { items, tax, tip, total: total || items.reduce((s, i) => s + i.price, 0) + tax + tip };
+}
+
 export function checkTotals(e: BillExtract): { ok: boolean; expected: number } {
   const expected = e.items.reduce((s, i) => s + i.price, 0) + e.tax + e.tip;
   return { ok: Math.abs(expected - e.total) <= TOTAL_SLACK, expected };

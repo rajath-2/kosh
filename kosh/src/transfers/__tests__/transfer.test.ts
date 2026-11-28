@@ -1,6 +1,6 @@
 import { tryDirectMatch } from '../directMatch';
 import { findPair } from '../PairMatcher';
-import { runPairMatching, systemCategoryId } from '../TransferService';
+import { markAsTransfer, runPairMatching, systemCategoryId, unmarkTransfer } from '../TransferService';
 import { CaptureService } from '@/capture/CaptureService';
 import { createOwnAccount } from '@/accounts/OwnAccountService';
 import { makeTestDb } from '@/test/db';
@@ -132,4 +132,55 @@ test('concurrent pair matching never double-links', async () => {
   expect(f1.linkedTransactionId).toBe(d.id);
   expect(f2.linkedTransactionId).toBeNull();
   expect(f2.status).toBe('needs_review');
+});
+
+test('manual mark links a delayed other leg already categorized as Other; unmark reverts both', async () => {
+  const db = await makeTestDb();
+  const a1 = await createOwnAccount({ label: 'A', type: 'bank', linkedSourceSmsSender: 'KOTAKB' }, db);
+  const a2 = await createOwnAccount({ label: 'B', type: 'bank', linkedSourceSmsSender: 'BOBSMS' }, db);
+  const [internal, uncat] = [await systemCategoryId('internal_transfer', db), await systemCategoryId('uncategorized', db)];
+  const other = (await db.get<any>('categories').query().fetch()).find((x: any) => !x.systemKey)!.id;
+  const txns = db.get<Transaction>('transactions');
+  const hour = 60 * 60 * 1000;
+  const mk = (ref: string, direction: 'debit' | 'credit', ms: number, amount = 5000) => txns.create(t => {
+    t.rawCaptureText = ''; t.captureChannel = 'sms'; t.sourcePackage = 's'; t.amount = amount; t.direction = direction; t.categoryId = other;
+    t.merchantRaw = 'm'; t.status = 'categorized'; t.occurredAt = new Date(ms); t.accountRef = ref; t.accountRefType = 'own_account';
+  });
+  const [d, c, far, sameAcct, wrongAmt] = await db.write(async () => [
+    await mk(a1.id, 'debit', 0), await mk(a2.id, 'credit', 3 * hour), await mk(a2.id, 'credit', 5 * 24 * hour),
+    await mk(a1.id, 'credit', hour), await mk(a2.id, 'credit', hour, 4000),
+  ]);
+  await runPairMatching(db);
+  expect((await txns.find(d.id)).linkedTransactionId).toBeNull(); // 3h apart: auto-pairing misses it
+
+  expect(await markAsTransfer(d.id, db)).toBe('paired');
+  const [fd, fc] = [await txns.find(d.id), await txns.find(c.id)];
+  expect([fd.linkedTransactionId, fc.linkedTransactionId]).toEqual([c.id, d.id]);
+  expect([fd.categoryId, fc.categoryId]).toEqual([internal, internal]);
+  for (const x of [far, sameAcct, wrongAmt]) expect((await txns.find(x.id)).linkedTransactionId).toBeNull();
+  expect(await markAsTransfer(d.id, db)).toBeNull(); // already linked
+
+  await unmarkTransfer(c.id, db);
+  for (const id of [d.id, c.id]) expect(await txns.find(id)).toMatchObject({ linkedTransactionId: null, categoryId: uncat, status: 'needs_review' });
+
+  expect(await markAsTransfer(far.id, db)).toBe('single'); // no counterpart within 3 days
+  expect((await txns.find(far.id)).categoryId).toBe(internal);
+});
+
+test('a leg first seen as an unattributed notification still pairs once its bank SMS merges in', async () => {
+  const db = await makeTestDb();
+  const kotak = await createOwnAccount({ label: 'Kotak', type: 'bank', linkedSourceSmsSender: 'KOTAK' }, db);
+  await createOwnAccount({ label: 'BoB', type: 'bank', linkedSourceSmsSender: 'BOB' }, db);
+  const svc = new CaptureService(db);
+  const T = new Date(2026, 7, 2, 20, 22, 1).getTime();
+  const debit = 'Sent Rs.100.00 from Kotak Bank AC X4321 to RAJ on 02-08-26.UPI Ref 222222222222';
+  // Notification (no account link) -> other bank's credit SMS -> this bank's debit SMS merges into the notification row.
+  const d = await svc.ingest('notification', 'KOTAKB', debit, T);
+  const c = await svc.ingest('sms', 'BOBSMS', 'Dear BOB UPI User: Your account is credited with INR 100.00 on 2026-08-02 08:22:01 PM by UPI Ref No 100000000002; AvlBal: Rs1234.56 - BOB', T + 20_000);
+  expect(await svc.ingest('sms', 'JD-KOTAKB-S', debit, T + 40_000)).toBeNull(); // merged
+  const txns = db.get<Transaction>('transactions');
+  const [fd, fc] = [await txns.find(d!.id), await txns.find(c!.id)];
+  expect(fd.accountRef).toBe(kotak.id);
+  expect([fd.linkedTransactionId, fc.linkedTransactionId]).toEqual([fc.id, fd.id]);
+  expect(fd.categoryId).toBe(await systemCategoryId('internal_transfer', db));
 });

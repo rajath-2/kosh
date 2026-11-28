@@ -3,6 +3,7 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { MaterialIcons } from '@expo/vector-icons';
 import { BudgetBars } from '@/components/BudgetBars';
 import { ManualEntryFab } from '@/components/ManualEntryFab';
+import { SplitBillFab } from '@/components/SplitBillFab';
 import { SpendDonut } from '@/components/SpendDonut';
 import { NeedsReviewBanner } from '@/components/NeedsReviewBanner';
 import { OwedCard } from '@/components/OwedCard';
@@ -49,6 +50,7 @@ export default function HomeScreen() {
         <BudgetBars categories={t.categories} totals={t.budgetByCat} />
         <RecentActivity txns={t.recentActivity} categoryById={t.categoryById} />
       </ScrollView>
+      <SplitBillFab />
       <ManualEntryFab />
     </View>
   );
