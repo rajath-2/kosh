@@ -12,7 +12,7 @@ function date(dd: string, mm: string, yy: string): number {
   return new Date(yy.length === 2 ? 2000 + Number(yy) : Number(yy), month, Number(dd)).getTime();
 }
 
-// Formats seen in real bank SMS (values anonymised):
+// Supported formats (example values):
 // "Received Rs.800.00 in your Kotak Bank AC X4321 from friend-1@ybl on 23-07-26.UPI Ref:100000000001."
 // "Received Rs.800.00 in your Kotak Bank AC 4321 from S RAO on 27-11-26.UPI Ref:100000000001"
 const CREDIT = new RegExp(String.raw`^Received ${AMT} in your Kotak Bank AC X?(\d+) from (.+?) on ${DATE}\.? ?UPI Ref:? ?(\d+)`);

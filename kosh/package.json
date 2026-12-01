@@ -72,6 +72,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "testMatch": ["**/*.test.[jt]s?(x)"],
     "setupFilesAfterEnv": [
       "<rootDir>/jest.setup.ts"
     ]

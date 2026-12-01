@@ -2,7 +2,7 @@ import { ParsedCapture } from '../types';
 
 const paise = (amt: string) => Math.round(parseFloat(amt.replace(/,/g, '')) * 100);
 
-// Formats seen in real bank SMS (values anonymised):
+// Supported formats (example values):
 // "Dear BOB UPI User: Your account is credited with INR 6000.00 on 2026-08-02 08:22:01 PM by UPI Ref No 100000000002; AvlBal: Rs1234.56 - BOB"
 // "Dear BOB UPI User, your account is credited INR 60.00 on Date 2026-08-02 08:22:01 PM by UPI Ref No 100000000002 - BOB"
 // "Dear BOB UPI User: Your account is credited with 60.00 on 2026-08-02 08:22:01 PM by UPI Ref No 100000000002 AvlBal:Rs 70.57 - BOB"

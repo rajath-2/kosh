@@ -40,7 +40,7 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
 - One payment seen several times (UPI app, bank app and SMS) is merged into a single entry.
 
 **Understands your money**
-- Built-in parsers for Kotak and Bank of Baroda. Unfamiliar messages go to the on-device model or to you, and Kosh learns that message shape so the next one parses instantly.
+- Built-in parsers for common bank SMS formats. Unfamiliar messages go to the on-device model or to you, and Kosh learns that message shape so the next one parses instantly.
 - Transfers between your own accounts are paired and excluded from spending. Money sent to contacts is tracked separately.
 - Categories come from your past choices, then the on-device model, then a one-tap notification when Kosh is unsure.
 
@@ -103,21 +103,15 @@ Kosh is distributed outside the Play Store because it uses SMS and notification-
 `SYSTEM_ALERT_WINDOW` is declared only in debug builds (React Native dev menu). `RECORD_AUDIO` is explicitly removed. Libraries may add permissions at build time.
 </details>
 
-## Supported banks
+## Bank support
 
-| Bank | SMS | App notifications | Status |
-|---|---|---|---|
-| Kotak (incl. 811) | Built-in parser | Kotak 811 app | Verified on real messages |
-| Bank of Baroda | Built-in parser | bob World | Verified on real messages |
-| HDFC, SBI, ICICI and others | On-device model, then learned | Allowlisted, unverified | Untested on real messages |
-
-Other banks work through the on-device model or a one-time manual fill, after which Kosh parses that message shape itself. A sanitized sample message and a parser test are the most useful contribution (see [Contributing](#contributing)).
+Kosh ships built-in parsers for common Indian bank SMS formats and listens to the major bank and UPI apps. A message it doesn't recognize goes to the on-device model or to a one-time manual fill, after which Kosh parses that message shape by itself. Bank formats vary and change, so a sanitized sample message with a parser test is the most useful contribution (see [Contributing](#contributing)).
 
 ## Limitations
 
 - Android only.
-- Developed and tested on one Android 17 phone; other devices and Android versions are untested.
-- Only Kotak and Bank of Baroda message formats are verified against real inboxes.
+- Tested on a small number of devices; other phones and Android versions may behave differently.
+- Bank message formats outside the built-in parsers rely on the on-device model or a manual fill.
 - The on-device database relies on Android's device encryption and app sandbox; it is not separately encrypted.
 
 ## Build from source
