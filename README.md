@@ -1,70 +1,124 @@
+<div align="center">
+
+<img src=".github/media/icon.png" width="96" alt="Kosh icon" />
+
 # Kosh
 
-Private, on-device budgeting from your notifications.
+**Private, on-device budgeting from the bank SMS and notifications you already get.**
 
-Kosh is an open-source, Android-only budget tracker that turns the notifications and bank SMS your banking and UPI apps already send into a categorized expense ledger. Parsing and categorization happen on the phone; there is no backend and no account. Transfers between your own accounts and money sent to family or friends are detected and kept out of spending totals, separately from each other.
+[![Latest release](https://img.shields.io/github/v/release/rajath-2/kosh?label=release)](https://github.com/rajath-2/kosh/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+![Platform: Android](https://img.shields.io/badge/platform-Android-3DDC84)
+![No backend](https://img.shields.io/badge/backend-none-lightgrey)
 
-Licensed under MIT. Distributed outside the Play Store (sideload the APK).
+[Download](https://github.com/rajath-2/kosh/releases/latest) · [Features](#features) · [Privacy](#privacy) · [Build from source](#build-from-source)
+
+</div>
+
+---
+
+Kosh turns the transaction alerts your bank and UPI apps already send into a categorized expense ledger. Everything (parsing, categorization, receipt OCR, the optional AI model) runs **on your phone**. There is no server, no sign-up and no analytics. Transfers between your own accounts and money sent to family are recognized and kept out of your spending.
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src=".github/media/capture.gif" width="240" alt="A bank SMS is logged and categorized with one tap" /><br /><sub><b>Logged as it happens</b><br />A bank SMS arrives, Kosh asks once.</sub></td>
+    <td align="center" width="33%"><img src=".github/media/categorize.gif" width="240" alt="Swiping a transaction to categorize it" /><br /><sub><b>Swipe to sort</b><br />Kosh remembers the merchant.</sub></td>
+    <td align="center" width="33%"><img src=".github/media/billsplit.gif" width="240" alt="Splitting a restaurant bill from a receipt" /><br /><sub><b>Split the bill</b><br />Receipt read on-device.</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src=".github/media/balance.gif" width="240" alt="Home screen donut flipping from monthly spend to total balance" /><br /><sub><b>Spend and balance</b><br />Budgets at a glance.</sub></td>
+    <td align="center"><img src=".github/media/trends.gif" width="240" alt="Trends screen filtered to one category" /><br /><sub><b>Trends</b><br />Month over month, per category.</sub></td>
+    <td align="center" valign="middle"><sub>All data in these clips is fictional.</sub></td>
+  </tr>
+</table>
 
 ## Features
 
-- **Capture** from bank/UPI app notifications (notification listener) and bank SMS (foreground service + static receiver, so capture survives the app being closed).
-- **Parsing:** regex parsers for Bank of Baroda and Kotak credit and debit messages (UPI, card, NEFT). Anything else goes to LLM extraction (or your manual fill), and Kosh learns that message shape per sender so the next one parses without the model.
-- **Dedup:** one payment seen by several sources (UPI-app notification, bank-app notification, bank SMS) becomes one row, whichever arrives first.
-- **Own-account attribution, transfer detection** (direct and debit/credit pair matching) and **money-sent labeling** for contacts.
-- **Categorization:** merchant map, then the on-device LLM, then an actionable fallback notification (quick reply) when unsure; manual correction in-app and swipe-to-categorize.
-- **Manual entry**, account balances (with opening balance), contact editing.
-- **On-device LLM:** Gemma 3 1B via `llama.rn`, an optional download from Settings.
-- **Budgets and alerts**, plus screens: Home, History, Transfers, Trends, Settings.
-- **Bill splitting:** receipt photo, on-device OCR (ML Kit), item assignment per person, settlement. Only your share counts toward budgets.
-- **App lock** (device biometric/passcode, re-asked on every return to the app) and **password-protected backup/restore**.
-- **Your controls:** separate switches for reading SMS, reading app notifications, and each on-device AI feature (reading new message formats, suggesting categories, Trends insights).
-- **Interface:** frosted-glass sheets, light and dark themes, pull to refresh, and a Home donut that flips between monthly spending and total balance against the month's peak.
+**Automatic capture**
+- Reads transaction alerts from bank SMS and from an allowlist of bank and UPI apps (GPay, PhonePe, Paytm, BHIM and the major bank apps).
+- Capture keeps working with the app closed: a notification listener plus an SMS foreground service and receiver.
+- One payment seen several times (UPI app, bank app and SMS) is merged into a single entry.
 
-## Limits (read before relying on it)
+**Understands your money**
+- Built-in parsers for Kotak and Bank of Baroda. Unfamiliar messages go to the on-device model or to you, and Kosh learns that message shape so the next one parses instantly.
+- Transfers between your own accounts are paired and excluded from spending. Money sent to contacts is tracked separately.
+- Categories come from your past choices, then the on-device model, then a one-tap notification when Kosh is unsure.
 
-- Android only.
-- Parsers are verified against a real Bank of Baroda and Kotak SMS inbox. Other banks rely on the LLM / learned shapes and are untested on real messages.
-- Kotak and Bank of Baroda SMS senders and the GPay, PhonePe, Paytm, Kotak 811 and bob World packages are verified on a real device; the other banks' entries in the allowlists are not.
-- Developed and tested on one Android 17 phone; other devices and Android versions are untested.
+**Plan and review**
+- Monthly budgets per category with overspend alerts.
+- Trends by month and category, with a plain-language insight ("Groceries fell by ₹6,883 versus last month").
+- Account balances with an opening balance, and a donut that flips between monthly spend and total balance.
+
+**Split bills**
+- Photograph or pick a receipt; items, tax and total are read with on-device OCR.
+- Assign items per person (shared items split evenly). Only your share counts toward your budget, and the rest goes to an "owed to you" tracker.
+
+**Yours to control**
+- App lock with device biometrics or passcode.
+- Password-encrypted backup and restore.
+- Separate switches for SMS reading, notification reading and each on-device AI feature.
+- Light and dark themes.
+
+## Install
+
+Kosh is distributed outside the Play Store because it uses SMS and notification-access permissions that Play policy restricts.
+
+1. Download `app-release.apk` from the [latest release](https://github.com/rajath-2/kosh/releases/latest).
+2. Optional: check it against the published checksum.
+   ```bash
+   sha256sum -c app-release.apk.sha256
+   ```
+3. Open the APK on your phone and allow installing from that source.
+4. On first launch, grant **Notification access**, **SMS** and the **battery optimization** exemption (so capture survives in the background), then add your bank account. Or restore a Kosh backup instead.
+5. Optional: download the on-device model from **Settings** (Gemma 3 1B, fetched once from Hugging Face).
+
+> **Upgrading from 1.0.0 or 1.0.1:** those releases used a different app id. Export a backup, install the new version, then restore it.
 
 ## Privacy
 
-Your financial data is never sent anywhere. Kosh's own code makes no network requests except the optional, user-initiated Gemma model download from Hugging Face (started from Settings). The app has `allowBackup="false"`; OCR and the LLM run on-device.
+- **No network use** except the optional, user-started model download. No backend, account, ads or analytics.
+- **Only transactions are read:** bank SMS senders and an allowlist of bank and UPI apps. Personal SMS and messaging apps (WhatsApp, Telegram, email) are never read.
+- **Minimal storage:** account and card numbers and balances are removed from a message before it is stored. Only amount, counterparty, reference and time are kept.
+- **Encrypted backups:** exports use a password you choose (scrypt key derivation, XChaCha20-Poly1305). Without the password a backup cannot be opened, including by you.
+- On the phone, data is protected by Android's sandbox and device encryption. Android backup is disabled for the app (`allowBackup="false"`).
 
-Only transactions are read: bank SMS senders and an allowlist of bank/UPI apps. Personal SMS and messaging apps (WhatsApp, Telegram, email) are never read. Before a message is stored, account/card numbers and balances are cut from it; only the transaction (amount, counterparty, reference, time) is kept.
-
-**Backups are password-protected.** Exports are encrypted with a password you choose (scrypt key derivation, XChaCha20-Poly1305). Without the password a backup cannot be opened, including by you. Older unencrypted backups can still be imported. The database on the phone relies on Android's device encryption and app sandbox; it is not separately encrypted.
-
-## Permissions and why
+<details>
+<summary><b>Permissions and why each is needed</b></summary>
 
 | Permission | Why |
 |---|---|
 | Notification access | Read bank/UPI app notifications to log transactions. |
-| SMS (receive) | Read bank SMS as a second capture channel. |
-| Battery optimization exemption | Keeps the listener and SMS service alive in the background. |
-| Photos/camera picker | Choose a receipt for bill splitting. |
-| Biometric | App lock. |
-| POST_NOTIFICATIONS | Fallback quick-reply notification and overspend alerts. |
-| FOREGROUND_SERVICE / FOREGROUND_SERVICE_DATA_SYNC | Keeps the SMS listener running. |
-| RECEIVE_BOOT_COMPLETED | Restart capture after a reboot. |
-| INTERNET | Optional model download only. |
-| VIBRATE | Haptics. |
-| READ_SMS | Read bank SMS alongside RECEIVE_SMS. |
-| WAKE_LOCK | Keep the device awake briefly while processing a capture. |
-| USE_FINGERPRINT | Legacy biometric permission for app lock. |
-| READ/WRITE_EXTERNAL_STORAGE (maxSdkVersion 32) | Declared in the manifest; Kosh does not need them for its own features. |
+| `RECEIVE_SMS`, `READ_SMS` | Read bank SMS as a second capture channel. |
+| Battery optimization exemption | Keep the listener and SMS service alive in the background. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | Keep the SMS listener running. |
+| `RECEIVE_BOOT_COMPLETED` | Restart capture after a reboot. |
+| `WAKE_LOCK` | Stay awake briefly while processing a capture. |
+| `POST_NOTIFICATIONS` | Categorize prompts and overspend alerts. |
+| Photos / camera picker | Choose a receipt for bill splitting. |
+| Biometric, `USE_FINGERPRINT` | App lock. |
+| `INTERNET` | Optional model download only. |
+| `VIBRATE` | Haptics. |
+| `READ/WRITE_EXTERNAL_STORAGE` (max SDK 32) | Inherited from the Expo template; not used by Kosh. |
 
-The external-storage permissions (maxSdkVersion 32) are declared in Kosh's own manifest, inherited from the Expo/React Native template; no Kosh feature uses them and they may be removed in a later change. `SYSTEM_ALERT_WINDOW` is declared only in debug builds (the React Native dev menu overlay needs it), not in release builds. RECORD_AUDIO is explicitly removed. Libraries may add further permissions at build time.
+`SYSTEM_ALERT_WINDOW` is declared only in debug builds (React Native dev menu). `RECORD_AUDIO` is explicitly removed. Libraries may add permissions at build time.
+</details>
 
-These are sensitive permissions that Play Store policy restricts, which is why Kosh is sideloaded and open source so you can audit what it does with them.
+## Supported banks
 
-## Device setup
+| Bank | SMS | App notifications | Status |
+|---|---|---|---|
+| Kotak (incl. 811) | Built-in parser | Kotak 811 app | Verified on real messages |
+| Bank of Baroda | Built-in parser | bob World | Verified on real messages |
+| HDFC, SBI, ICICI and others | On-device model, then learned | Allowlisted, unverified | Untested on real messages |
 
-1. Install the APK (GitHub Releases) or a build from source.
-2. On first run, grant **Notification access** (system settings page opens), **SMS**, and exempt Kosh from **battery optimization**.
-3. Add your own accounts so transfers and balances attribute correctly.
-4. Optional: Settings, download the on-device model.
+Other banks work through the on-device model or a one-time manual fill, after which Kosh parses that message shape itself. A sanitized sample message and a parser test are the most useful contribution (see [Contributing](#contributing)).
+
+## Limitations
+
+- Android only.
+- Developed and tested on one Android 17 phone; other devices and Android versions are untested.
+- Only Kotak and Bank of Baroda message formats are verified against real inboxes.
+- The on-device database relies on Android's device encryption and app sandbox; it is not separately encrypted.
 
 ## Build from source
 
@@ -73,39 +127,59 @@ Requirements: Node 22, JDK 17, Android SDK.
 ```bash
 cd kosh
 npm ci
-npx expo run:android          # debug build on a connected device/emulator
-# or
+npx expo run:android                  # debug build on a connected device or emulator
 cd android && ./gradlew assembleRelease
 ```
 
-`android/` is committed; do not run `expo prebuild` (it would overwrite the manual native changes).
+`android/` is committed with manual native changes. Do not run `expo prebuild`; it would overwrite them.
 
-Tests: `cd kosh && npm test` (also `npx tsc --noEmit`).
+```bash
+npm test -- --maxWorkers=2            # Jest (a full-parallel cold run can exhaust RAM)
+npx tsc --noEmit                      # type check
+```
 
-### Release signing
+<details>
+<summary><b>Release signing</b></summary>
 
-Without signing env vars, `assembleRelease` produces a debug-signed APK (fine locally). To sign, set:
-`KOSH_KEYSTORE_PATH`, `KOSH_STORE_PASSWORD`, `KOSH_KEY_ALIAS`, `KOSH_KEY_PASSWORD`.
+Without signing variables, `assembleRelease` produces a debug-signed APK (fine for local use). To sign, set `KOSH_KEYSTORE_PATH`, `KOSH_STORE_PASSWORD`, `KOSH_KEY_ALIAS` and `KOSH_KEY_PASSWORD`.
 
-Generate a keystore (never commit it; `*.jks` is gitignored) and keep it backed up: an update only installs over an existing copy when it is signed with the same key.
+Generate a keystore once, never commit it (`*.jks` is gitignored) and back it up: updates install over an existing copy only when signed with the same key.
 
 ```bash
 keytool -genkeypair -v -storetype PKCS12 -keystore kosh-release.jks \
   -alias kosh -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Releases are built and signed locally, then attached to a GitHub Release:
+Releases are built and signed locally, then attached to a GitHub Release with their checksum:
 
 ```bash
 cd kosh/android
-./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a   # with the four KOSH_* variables set
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 sha256sum app/build/outputs/apk/release/app-release.apk
 ```
+</details>
 
 ## Architecture
 
-capture (notification / SMS / manual) -> parse (regex, else LLM) -> dedup -> attribute (own account / contact) -> transfer detection -> categorize -> budgets and insights. Storage is WatermelonDB (SQLite) with amounts as integer paise. App code is in `kosh/src`, screens in `kosh/app` (Expo Router).
+```
+capture ──► parse ──► dedup ──► attribute ──► transfer detection ──► categorize ──► budgets & insights
+(SMS,       (regex,             (own account,                        (merchant map,
+ notif,      learned shape,      contact)                             on-device model,
+ manual)     on-device model)                                         ask the user)
+```
+
+| Layer | Choice |
+|---|---|
+| App | React Native + Expo, Expo Router (`kosh/app` screens, `kosh/src` logic) |
+| Storage | WatermelonDB (SQLite); amounts stored as integer paise |
+| On-device AI | Gemma 3 1B via `llama.rn` (optional) |
+| Receipt OCR | ML Kit text recognition |
+| Crypto | `@noble/ciphers` and `@noble/hashes` for backups |
 
 ## Contributing
 
-Issues welcome. PRs for parser regexes are especially useful (bank message formats change and differ); include a sanitized sample message and a test.
+Issues and pull requests are welcome. The most valuable ones add or fix bank message parsers: include a **sanitized** sample message (replace names, account digits and UPI IDs) and a test in `kosh/src/capture/parsers/__tests__`. Run the tests and the type check before opening a PR.
+
+## License
+
+[MIT](LICENSE)
