@@ -6,15 +6,16 @@ import type Transaction from '@/db/models/Transaction';
 /**
  * Total balance (paise) at the end of [monthStart, monthEnd] and the highest it reached inside it: replays the ledger in
  * time order from the summed opening balances. The balance the month started with counts, so a month of only spending
- * peaks on day one.
+ * peaks on day one. Transfer legs move the balance but never set the peak: the credit leg often lands before the
+ * debit leg, which would briefly double-count the money.
  */
-export function monthBalance(txns: { direction: 'debit' | 'credit'; amount: number; occurredAt: number }[], opening: number, monthStart: number, monthEnd = Infinity): { balance: number; peak: number } {
+export function monthBalance(txns: { direction: 'debit' | 'credit'; amount: number; occurredAt: number; transfer?: boolean }[], opening: number, monthStart: number, monthEnd = Infinity): { balance: number; peak: number } {
   const sorted = [...txns].sort((x, y) => x.occurredAt - y.occurredAt);
   let running = opening, i = 0;
   for (; i < sorted.length && sorted[i].occurredAt < monthStart; i++) running += sorted[i].direction === 'credit' ? sorted[i].amount : -sorted[i].amount;
   let peak = running;
-  for (; i < sorted.length && sorted[i].occurredAt <= monthEnd; i++) { running += sorted[i].direction === 'credit' ? sorted[i].amount : -sorted[i].amount; peak = Math.max(peak, running); }
-  return { balance: running, peak };
+  for (; i < sorted.length && sorted[i].occurredAt <= monthEnd; i++) { running += sorted[i].direction === 'credit' ? sorted[i].amount : -sorted[i].amount; if (!sorted[i].transfer) peak = Math.max(peak, running); }
+  return { balance: running, peak: Math.max(peak, running) };
 }
 
 export function computeBalance(txns: { direction: 'debit' | 'credit'; amount: number }[], opening = 0): number {

@@ -3,6 +3,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useKoshTheme } from '@/theme/theme';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { formatINR } from '@/format/currency';
+import { merchantName } from '@/format/merchantName';
 import type { TransferItem } from '@/format/transferItems';
 
 type Props = { item: TransferItem; accountLabels: Record<string, string>; contactLabels: Record<string, string> };
@@ -13,7 +14,7 @@ export function TransferRow({ item, accountLabels, contactLabels }: Props) {
   const c = useKoshTheme();
   const sent = item.kind === 'sent', received = item.kind === 'received', person = sent || received;
   const acct = (ref: string | null) => (ref && accountLabels[ref]) || '?';
-  const title = item.kind === 'internal' ? `${acct(item.fromRef)} → ${acct(item.toRef)}` : (item.contactId && contactLabels[item.contactId]) || item.merchantRaw;
+  const title = item.kind === 'internal' ? `${acct(item.fromRef)} → ${acct(item.toRef)}` : (item.contactId && contactLabels[item.contactId]) || merchantName(item.merchantRaw, item.kind === 'received' ? 'credit' : 'debit');
   const amount = formatINR(item.amount).replace(/\.00$/, '');
   // Internal: green when the destination is known (credit leg exists), grey otherwise; sent: red; received: green.
   const color = sent ? c.error : item.kind === 'internal' && !item.toRef ? c.outline : c.credit;

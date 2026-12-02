@@ -3,7 +3,8 @@ import notifee from 'react-native-notify-kit';
 import type Transaction from '@/db/models/Transaction';
 import type Category from '@/db/models/Category';
 import { createOwnAccount } from '@/accounts/OwnAccountService';
-import { deleteTransaction, setNote, BILL_SPLIT_DELETE_REFUSAL } from '../TransactionService';
+import { deleteTransaction, setNote, setMerchantName, BILL_SPLIT_DELETE_REFUSAL } from '../TransactionService';
+import { merchantName } from '@/format/merchantName';
 
 async function setup() {
   const db = await makeTestDb();
@@ -61,4 +62,14 @@ test('setNote stores a trimmed note; blank clears it', async () => {
   expect((await db.get<Transaction>('transactions').find(t.id)).note).toBe('coffee powder');
   await setNote(t.id, '   ', db);
   expect((await db.get<Transaction>('transactions').find(t.id)).note).toBeNull();
+});
+
+test('an unnamed credit shows a fallback until the user names its sender', async () => {
+  const { db, mk } = await setup();
+  const t = await mk({ direction: 'credit', merchantRaw: '' });
+  expect(merchantName(t.merchantRaw, t.direction)).toBe('UPI credit');
+  expect(merchantName('', 'debit')).toBe('UPI payment');
+  await setMerchantName(t.id, '  Asha K ', db);
+  const named = await db.get<Transaction>('transactions').find(t.id);
+  expect(merchantName(named.merchantRaw, named.direction)).toBe('Asha K');
 });

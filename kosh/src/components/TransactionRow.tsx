@@ -6,6 +6,7 @@ import type Category from '@/db/models/Category';
 import { useKoshTheme } from '@/theme/theme';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { categoryIcon } from '@/format/categoryIcon';
+import { merchantName } from '@/format/merchantName';
 import { formatINR } from '@/format/currency';
 
 type Props = { txn: Transaction; category?: Category; highContrast?: boolean };
@@ -29,7 +30,7 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
   return (
     <View
       accessible
-      accessibilityLabel={`${txn.merchantRaw}${txn.note ? `, ${txn.note}` : ''}, ${label}, ${credit ? 'received' : 'spent'} ${amount}`}
+      accessibilityLabel={`${merchantName(txn.merchantRaw, txn.direction)}${txn.note ? `, ${txn.note}` : ''}, ${label}, ${credit ? 'received' : 'spent'} ${amount}`}
       style={[
         styles.row,
         { backgroundColor: highContrast ? c.errorContainer : c.surfaceContainerLow },
@@ -42,7 +43,7 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
       </View>
       <View style={styles.mid}>
         <Text numberOfLines={1} style={[typography.bodyLgSemibold, { color: muted ? c.outline : c.onSurface }]}>
-          {txn.merchantRaw}
+          {merchantName(txn.merchantRaw, txn.direction)}
         </Text>
         {!!txn.note && <Text numberOfLines={1} style={[typography.bodyNote, { color: c.onSurfaceVariant }]}>{txn.note}</Text>}
         <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>

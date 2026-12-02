@@ -41,4 +41,7 @@ test("month balance: end-of-month total and highest running total inside the mon
   const oct1 = new Date(2026, 9, 1).getTime();
   expect(monthBalance(txns, 10000, oct1, nov1 - 1)).toEqual({ balance: 15000, peak: 15000 });
   expect(monthBalance(txns, 10000, nov1)).toEqual({ balance: 19000, peak: 35000 });
+  // a transfer whose credit leg lands before its debit leg doesn't raise the peak
+  const tr = (d: number, dir: 'credit' | 'debit', amt: number) => ({ ...t(d, dir, amt), transfer: true });
+  expect(monthBalance([tr(1, 'credit', 8000), tr(1.1, 'debit', 8000)], 10000, nov1)).toEqual({ balance: 10000, peak: 10000 });
 });

@@ -11,6 +11,12 @@ export async function setNote(id: string, note: string, db: Database = defaultDa
   await db.write(async () => { await txn.update(t => { t.note = note.trim() || null; }); });
 }
 
+/** Names the other side of a payment whose capture didn't (some UPI credit SMS name nobody). Blank leaves it unnamed. */
+export async function setMerchantName(id: string, name: string, db: Database = defaultDatabase): Promise<void> {
+  const txn = await db.get<Transaction>('transactions').find(id);
+  await db.write(async () => { await txn.update(t => { t.merchantRaw = name.trim(); }); });
+}
+
 export const BILL_SPLIT_DELETE_REFUSAL = "This entry belongs to a bill split and can't be deleted on its own.";
 
 /**
