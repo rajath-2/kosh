@@ -50,8 +50,9 @@ export async function downloadAndInstall(): Promise<void> {
   set({ phase: 'downloading', progress: 0, error: null });
   const tmp = new File(dir(), `kosh-${r.version}.apk.part`);
   try {
-    if (!dir().exists) dir().create({ intermediates: true });
-    if (tmp.exists) tmp.delete();
+    // Fresh folder per download: at most one APK on disk, whatever versions were skipped or left uninstalled.
+    if (dir().exists) dir().delete();
+    dir().create({ intermediates: true });
     await File.downloadFileAsync(r.apkUrl, tmp, {
       signal: ac.signal,
       onProgress: p => { if (p.totalBytes > 0) set({ progress: p.bytesWritten / p.totalBytes }); },

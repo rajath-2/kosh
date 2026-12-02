@@ -96,6 +96,15 @@ test('after backing out of the installer, tapping again reinstalls the downloade
   expect(mockNative.install).toHaveBeenLastCalledWith('/cache/updates/kosh-1.0.8.apk');
 });
 
+test('downloading a newer update clears APKs left from earlier ones (skipped versions included)', async () => {
+  mockSizes.set('file:///cache/updates/kosh-1.0.8.apk', 100);        // downloaded, installer cancelled
+  mockSizes.set('file:///cache/updates/kosh-1.0.9.apk.part', 40);    // interrupted download
+  mockDownloadSize = 100;
+  await setAvailable({ ...rel, version: '1.0.12' });
+  await downloadAndInstall();
+  expect([...mockSizes.keys()]).toEqual(['file:///cache/updates/kosh-1.0.12.apk']);
+});
+
 test('cleanupOldApks removes the updates folder', () => {
   mockSizes.set('file:///cache/updates/kosh-1.0.7.apk', 5);
   cleanupOldApks();
