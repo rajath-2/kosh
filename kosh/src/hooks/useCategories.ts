@@ -5,7 +5,8 @@ import { useDatabase } from '@/db/provider';
 import type Category from '@/db/models/Category';
 import { getCategoryOrder, sortByOrder, subscribeCategoryOrder } from '@/categories/categoryOrder';
 
-const NOT_PICKABLE = ['internal_transfer', 'settlement', 'uncategorized']; // need structured flows
+// Need structured flows; Money Received is filed automatically and offered only when re-filing a row (CategoryPickerSheet).
+const NOT_PICKABLE = ['internal_transfer', 'money_received', 'settlement', 'uncategorized'];
 
 /** Categories in the user's chosen order (Settings → Categories). */
 export function useCategories(db?: Database) {

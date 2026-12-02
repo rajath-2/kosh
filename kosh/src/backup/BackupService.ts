@@ -3,6 +3,7 @@ import { schema } from '@/db/schema';
 import { recomputeAll } from '@/accounts/BalanceService';
 import { bumpDbEpoch } from '@/db/resetEpoch';
 import { getCategoryOrder, setCategoryOrder } from '@/categories/categoryOrder';
+import { ensureSystemCategories } from '@/db/seed';
 
 // BACKUP_VERSION is the backup FILE FORMAT version; schemaVersion records the DB schema it was dumped from.
 // Older-schema backups import fine (missing columns sanitize to null/default); newer ones are rejected.
@@ -123,5 +124,6 @@ export async function importReplace(db: Database, json: string, snapshot: (curre
     if (wiped) bumpDbEpoch(); // reset killed live subscriptions (success or rollback)
   }
   if (parsed.backup.categoryOrder) await setCategoryOrder(parsed.backup.categoryOrder);
+  await ensureSystemCategories(db); // an older backup has no Money Received yet
   await recomputeAll(db);
 }

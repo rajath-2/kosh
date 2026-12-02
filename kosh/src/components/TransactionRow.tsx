@@ -17,6 +17,7 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
   const key = category?.systemKey;
   const isTransfer = key === 'internal_transfer';
   const isSent = key === 'money_sent';
+  const isReceived = key === 'money_received';
   const review = txn.status === 'needs_review';
   const credit = txn.direction === 'credit';
   const label = review ? 'Uncategorized' : category?.name ?? 'Uncategorized';
@@ -35,7 +36,7 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
         isTransfer && { borderStyle: 'dashed', borderColor: c.outline },
       ]}
     >
-      {isSent && <View style={[styles.bar, { backgroundColor: c.chart4 }]} />}
+      {(isSent || isReceived) && <View style={[styles.bar, { backgroundColor: isSent ? c.chart4 : c.credit }]} />}
       <View style={[styles.icon, { backgroundColor: c.secondaryContainer }]}>
         <MaterialIcons name={icon} size={24} color={c.onSecondaryContainer} />
       </View>

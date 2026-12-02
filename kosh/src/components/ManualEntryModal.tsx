@@ -39,7 +39,8 @@ export function ManualEntryModal({ visible, onClose }: { visible: boolean; onClo
 
   const paise = Math.round(parseFloat(amount) * 100);
   const isTransfer = dir === 'transfer';
-  const valid = paise > 0 && (isTransfer || !!categoryId) && (!isTransfer || !toId || (!!accountId && toId !== accountId));
+  const isIncome = dir === 'income'; // income is always Money Received, like a captured credit
+  const valid = paise > 0 && (isTransfer || isIncome || !!categoryId) && (!isTransfer || !toId || (!!accountId && toId !== accountId));
 
   // Merchant is optional: a quick or cash entry is titled by what it was.
   const title = () => merchant.trim() || (isTransfer ? 'Transfer' : dir === 'income' ? 'Income' : pickable.find(p => p.id === categoryId)?.name ?? 'Expense');
@@ -50,7 +51,7 @@ export function ManualEntryModal({ visible, onClose }: { visible: boolean; onClo
     try {
       await createManualEntry({
         uiDirection: dir, amountPaise: paise, merchant: title(),
-        categoryId: isTransfer ? await systemCategoryId('internal_transfer') : categoryId!,
+        categoryId: isTransfer ? await systemCategoryId('internal_transfer') : isIncome ? await systemCategoryId('money_received') : categoryId!,
         accountId, counterpartyAccountId: isTransfer ? toId : null, date: new Date(Date.now() - daysAgo * DAY_MS),
       });
       close();
@@ -77,8 +78,8 @@ export function ManualEntryModal({ visible, onClose }: { visible: boolean; onClo
           <KoshInput label="Amount (₹)" mono keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
           {chips(DIRECTIONS, dir, setDir)}
           <KoshInput label="Paid to / where (optional)" value={merchant} onChangeText={setMerchant} />
-          {!isTransfer && label('CATEGORY')}
-          {!isTransfer && chips(pickable.map(p => ({ key: p.id as string | null, label: p.name })), categoryId, setCategoryId)}
+          {!isTransfer && !isIncome && label('CATEGORY')}
+          {!isTransfer && !isIncome && chips(pickable.map(p => ({ key: p.id as string | null, label: p.name })), categoryId, setCategoryId)}
           {label(isTransfer ? 'FROM ACCOUNT' : 'ACCOUNT')}
           {chips(acctItems, accountId, pickAccount)}
           {isTransfer && label('TO ACCOUNT')}

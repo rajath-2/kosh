@@ -134,7 +134,7 @@ test('concurrent pair matching never double-links', async () => {
   expect(f2.status).toBe('needs_review');
 });
 
-test('manual mark links a delayed other leg already categorized as Other; unmark reverts both', async () => {
+test('manual mark links a delayed other leg already categorized as Other; unmark unlinks both', async () => {
   const db = await makeTestDb();
   const a1 = await createOwnAccount({ label: 'A', type: 'bank', linkedSourceSmsSender: 'KOTAKB' }, db);
   const a2 = await createOwnAccount({ label: 'B', type: 'bank', linkedSourceSmsSender: 'BOBSMS' }, db);
@@ -161,7 +161,8 @@ test('manual mark links a delayed other leg already categorized as Other; unmark
   expect(await markAsTransfer(d.id, db)).toBeNull(); // already linked
 
   await unmarkTransfer(c.id, db);
-  for (const id of [d.id, c.id]) expect(await txns.find(id)).toMatchObject({ linkedTransactionId: null, categoryId: uncat, status: 'needs_review' });
+  expect(await txns.find(d.id)).toMatchObject({ linkedTransactionId: null, categoryId: uncat, status: 'needs_review' });
+  expect(await txns.find(c.id)).toMatchObject({ linkedTransactionId: null, categoryId: await systemCategoryId('money_received', db), status: 'categorized' });
 
   expect(await markAsTransfer(far.id, db)).toBe('single'); // no counterpart within 3 days
   expect((await txns.find(far.id)).categoryId).toBe(internal);
@@ -183,4 +184,19 @@ test('a leg first seen as an unattributed notification still pairs once its bank
   expect(fd.accountRef).toBe(kotak.id);
   expect([fd.linkedTransactionId, fc.linkedTransactionId]).toEqual([fc.id, fd.id]);
   expect(fd.categoryId).toBe(await systemCategoryId('internal_transfer', db));
+});
+
+test('a credit filed as Money Received still pairs when its debit leg arrives later', async () => {
+  const db = await makeTestDb();
+  const a1 = await createOwnAccount({ label: 'A', type: 'bank', linkedSourceSmsSender: 'X1' }, db);
+  const a2 = await createOwnAccount({ label: 'B', type: 'bank', linkedSourceSmsSender: 'X2' }, db);
+  const [internal, received, uncat] = [await systemCategoryId('internal_transfer', db), await systemCategoryId('money_received', db), await systemCategoryId('uncategorized', db)];
+  const txns = db.get<Transaction>('transactions');
+  const mk = (ref: string, direction: 'debit' | 'credit', categoryId: string, status: string) => txns.create(t => {
+    t.rawCaptureText = ''; t.captureChannel = 'sms'; t.sourcePackage = 's'; t.amount = 5000; t.direction = direction; t.categoryId = categoryId;
+    t.merchantRaw = 'm'; t.status = status as any; t.occurredAt = new Date(1000); t.accountRef = ref; t.accountRefType = 'own_account';
+  });
+  const [c, d] = await db.write(async () => [await mk(a2.id, 'credit', received, 'categorized'), await mk(a1.id, 'debit', uncat, 'needs_review')]);
+  await runPairMatching(db);
+  expect([(await txns.find(c.id)).categoryId, (await txns.find(d.id)).categoryId]).toEqual([internal, internal]);
 });

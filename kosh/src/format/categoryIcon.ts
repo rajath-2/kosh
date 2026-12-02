@@ -11,5 +11,6 @@ const BY_NAME: Record<string, IconName> = {
 
 export function categoryIcon(name: string | undefined, systemKey?: SystemKey): IconName {
   if (systemKey === 'settlement') return 'handshake';
+  if (systemKey === 'money_received') return 'call-received';
   return BY_NAME[(name ?? '').toLowerCase()] ?? 'category';
 }

@@ -118,7 +118,7 @@ test('rollback that also fails rethrows the original error pointing at the snaps
 test('imported rows are visible even if the backup carried deleted status', async () => {
   const dst = await makeTestDb();
   await importReplace(dst, mk({ categories: [{ id: 'c1', name: 'x', _status: 'deleted', _changed: 'name' }] }), () => {});
-  expect(await dst.get('categories').query().fetchCount()).toBe(1);
+  expect((await dst.get('categories').query().fetch()).map(c => c.id)).toContain('c1');
 });
 
 test('empty DB never overwrites an existing snapshot (snapshot callback not invoked)', async () => {

@@ -52,7 +52,7 @@ export const schema = appSchema({
       name: 'categories',
       columns: [
         { name: 'name', type: 'string' },
-        { name: 'system_key', type: 'string', isOptional: true }, // internal_transfer | money_sent | settlement | uncategorized | null
+        { name: 'system_key', type: 'string', isOptional: true }, // internal_transfer | money_sent | money_received | settlement | uncategorized | null
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
       ],

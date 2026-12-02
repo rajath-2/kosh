@@ -17,6 +17,7 @@ export function CategoryPickerSheet({ txnId, usage, onClose }: Props) {
   const { pickable, categories } = useCategories();
   const busy = useRef(false); // guards double-tap while the write is in flight
   const transfer = categories.find(x => x.systemKey === 'internal_transfer');
+  const received = categories.find(x => x.systemKey === 'money_received');
   const pick = async (categoryId: string) => {
     if (busy.current) return;
     busy.current = true;
@@ -40,7 +41,7 @@ export function CategoryPickerSheet({ txnId, usage, onClose }: Props) {
       <View style={styles.sheet}>
         <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>Choose category</Text>
         <ScrollView style={styles.list} nestedScrollEnabled>
-          {categories.filter(x => x === transfer || pickable.includes(x)).map(cat => (
+          {categories.filter(x => x === transfer || x === received || pickable.includes(x)).map(cat => (
             <Pressable key={cat.id} accessibilityRole="button" onPress={() => pick(cat.id)} style={styles.row}>
               <MaterialIcons name={cat.systemKey === 'money_sent' ? 'send' : cat.systemKey === 'internal_transfer' ? 'swap-horiz' : categoryIcon(cat.name, cat.systemKey)} size={24} color={c.onSecondaryContainer} />
               <Text style={[typography.bodyLg, styles.name, { color: c.onSurface }]}>{cat.name}</Text>

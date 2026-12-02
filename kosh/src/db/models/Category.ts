@@ -1,7 +1,7 @@
 import { Model } from '@nozbe/watermelondb';
 import { field, date, readonly } from '@nozbe/watermelondb/decorators';
 
-export type SystemKey = 'internal_transfer' | 'money_sent' | 'settlement' | 'uncategorized' | null;
+export type SystemKey = 'internal_transfer' | 'money_sent' | 'money_received' | 'settlement' | 'uncategorized' | null;
 
 export default class Category extends Model {
   static table = 'categories';

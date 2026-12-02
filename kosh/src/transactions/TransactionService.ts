@@ -16,13 +16,14 @@ export const BILL_SPLIT_DELETE_REFUSAL = "This entry belongs to a bill split and
 /**
  * Deletes one transaction. Returns null on success, or a user-facing refusal message.
  * Bill-split rows (reconciled original, synthetic adjustment/settlements) are refused: deleting one would break the split.
- * The other leg of a paired transfer is unlinked and, if it was an internal transfer, goes back to needs_review.
+ * The other leg of a paired transfer is unlinked; if it was an internal transfer, a credit becomes Money Received and a debit goes back to needs_review.
  */
 export async function deleteTransaction(id: string, db: Database = defaultDatabase): Promise<string | null> {
   const txns = db.get<Transaction>('transactions');
   const cats = await db.get<Category>('categories').query().fetch();
   const keyOf = (categoryId: string) => cats.find(c => c.id === categoryId)?.systemKey ?? null;
   const uncategorizedId = cats.find(c => c.systemKey === 'uncategorized')?.id;
+  const receivedId = cats.find(c => c.systemKey === 'money_received')?.id;
   let accounts: (string | null)[] = [];
   const refusal = await db.write(async () => {
     const txn = await txns.find(id);
@@ -35,7 +36,9 @@ export async function deleteTransaction(id: string, db: Database = defaultDataba
     await db.batch(
       ...others.map(o => o.prepareUpdate(t => {
         t.linkedTransactionId = null;
-        if (keyOf(t.categoryId) === 'internal_transfer' && uncategorizedId) {
+        if (keyOf(t.categoryId) === 'internal_transfer' && t.direction === 'credit' && receivedId) {
+          t.categoryId = receivedId; t.status = 'categorized'; t.confidence = null;
+        } else if (keyOf(t.categoryId) === 'internal_transfer' && uncategorizedId) {
           t.categoryId = uncategorizedId; t.status = 'needs_review'; t.confidence = null;
         }
       })),

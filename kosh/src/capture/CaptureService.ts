@@ -119,6 +119,7 @@ export class CaptureService {
         if (parsed) await applyDirectMatch(created.id, parsed, this.database);
         await runPairMatching(this.database);
         await applyContactMatch(created.id, this.database);
+        await this.fileReceived(created.id);
       } catch (e) { console.error('transfer detection failed', e); }
       // Still needs review after all matching: ask the user. Never rejects ingest.
       try {
@@ -127,6 +128,17 @@ export class CaptureService {
       } catch (e) { console.error('fallback notification failed', e); }
     }
     return created;
+  }
+
+  /** Received money that isn't a transfer is Money Received, like Money Sent for debits; it never needs review. */
+  private async fileReceived(transactionId: string): Promise<void> {
+    const receivedId = await systemCategoryId('money_received', this.database);
+    await this.database.write(async () => {
+      const txn = await this.database.collections.get<Transaction>('transactions').find(transactionId);
+      if (txn.direction !== 'credit' || txn.status !== 'needs_review' || txn.amount <= 0) return false;
+      await txn.update(t => { t.categoryId = receivedId; t.status = 'categorized'; });
+      return true;
+    }).then(filed => (filed ? cancelFallback(transactionId).catch(e => console.error('fallback cancel failed', e)) : undefined));
   }
 
   private async findDuplicate(parsed: ParsedCapture | null, timestamp: number, incomingKey: string, excludeId?: string): Promise<Transaction | null> {
@@ -220,6 +232,7 @@ export class CaptureService {
     try {
       await applyDirectMatch(transactionId, { amount: txn.amount, direction: txn.direction, merchantRaw: txn.merchantRaw, timestamp: txn.occurredAt.getTime() }, this.database);
       await runPairMatching(this.database);
+      await this.fileReceived(transactionId);
     } catch (e) { console.error('transfer detection failed', e); }
     try { await recomputeForAccounts([txn.accountRef], this.database); }
     catch (e) { console.error('balance recompute failed', e); }

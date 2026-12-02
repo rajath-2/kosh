@@ -96,3 +96,11 @@ test('merge never overwrites the survivor existing account (ingest and updateUnp
   expect(id).toBe(s2.id);
   expect((await db.get<Transaction>('transactions').find(id)).accountRef).toBe(a.id);
 });
+
+test('received money is filed as Money Received, not left for review', async () => {
+  const db = await makeTestDb();
+  const row = (await new CaptureService(db).ingest('sms', 'KOTAKB', SMS, T))!;
+  const got = await db.get<Transaction>('transactions').find(row.id);
+  const received = (await db.get<any>('categories').query().fetch()).find((c: any) => c.systemKey === 'money_received');
+  expect([got.direction, got.status, got.categoryId]).toEqual(['credit', 'categorized', received.id]);
+});

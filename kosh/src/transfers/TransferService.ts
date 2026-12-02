@@ -37,12 +37,14 @@ export async function applyDirectMatch(transactionId: string, parsed: ParsedCapt
 export async function runPairMatching(db: Database = defaultDatabase): Promise<void> {
   const txns = db.get<Transaction>('transactions');
   const internalId = await systemCategoryId('internal_transfer', db);
+  const receivedId = await systemCategoryId('money_received', db);
   const linked: string[] = [];
   await db.write(async () => {
+    // Money Received rows stay candidates: a transfer's credit leg is filed there until its debit leg arrives.
     const candidates = await txns.query(
       Q.where('account_ref_type', 'own_account'),
       Q.where('linked_transaction_id', null),
-      Q.or(Q.where('status', 'needs_review'), Q.where('category_id', internalId)),
+      Q.or(Q.where('status', 'needs_review'), Q.where('category_id', Q.oneOf([internalId, receivedId]))),
     ).fetch();
     const byId = new Map(candidates.map(t => [t.id, t]));
     const rows = candidates.map(t => ({
@@ -110,17 +112,19 @@ export async function markAsTransfer(id: string, db: Database = defaultDatabase)
   return result;
 }
 
-/** Undoes a wrong transfer mark: both legs unlinked and sent back to needs review. */
+/** Undoes a wrong transfer mark: both legs unlinked; a credit leg becomes Money Received, a debit goes back to review. */
 export async function unmarkTransfer(id: string, db: Database = defaultDatabase): Promise<void> {
   const txns = db.get<Transaction>('transactions');
   const internalId = await systemCategoryId('internal_transfer', db);
   const uncategorizedId = await systemCategoryId('uncategorized', db);
+  const receivedId = await systemCategoryId('money_received', db);
   await db.write(async () => {
     const txn = await txns.find(id);
     if (txn.categoryId !== internalId) return;
     const other = txn.linkedTransactionId ? await txns.find(txn.linkedTransactionId).catch(() => null) : null;
     await db.batch(...[txn, ...(other && other.categoryId === internalId ? [other] : [])].map(t => t.prepareUpdate(x => {
-      x.categoryId = uncategorizedId; x.status = 'needs_review'; x.confidence = null; x.linkedTransactionId = null;
+      const credit = x.direction === 'credit';
+      x.categoryId = credit ? receivedId : uncategorizedId; x.status = credit ? 'categorized' : 'needs_review'; x.confidence = null; x.linkedTransactionId = null;
     })));
   });
 }

@@ -28,14 +28,14 @@ test('deletes a row, recomputes its account balance and cancels its fallback', a
   expect(notifee.cancelNotification).toHaveBeenCalledWith(`fallback-${t.id}`);
 });
 
-test('deleting one leg of a paired transfer sends the other back to needs_review, unlinked', async () => {
+test('deleting one leg of a paired transfer leaves the other unlinked; a credit leg becomes Money Received', async () => {
   const { db, cat, mk } = await setup();
   const debit = await mk({ categoryId: cat('internal_transfer') });
   const credit = await mk({ categoryId: cat('internal_transfer'), direction: 'credit', linkedTransactionId: debit.id });
   await db.write(() => debit.update(t => { t.linkedTransactionId = credit.id; }));
   expect(await deleteTransaction(debit.id, db)).toBeNull();
   const left = await db.get<Transaction>('transactions').find(credit.id);
-  expect([left.linkedTransactionId, left.status, left.categoryId]).toEqual([null, 'needs_review', cat('uncategorized')]);
+  expect([left.linkedTransactionId, left.status, left.categoryId]).toEqual([null, 'categorized', cat('money_received')]);
 });
 
 test('bill-split rows are refused and nothing changes', async () => {

@@ -179,11 +179,22 @@ describe('runBatch', () => {
 
   test('unparsed capture is extracted then categorized in the same batch', async () => {
     const { db, engine, mkTxn } = await mk(); const t = await mkTxn({ amount: 0, merchantRaw: '[unparsed]' });
-    (complete as jest.Mock).mockResolvedValue('{"amount": 250, "direction": "credit", "merchant": "Chai Point"}');
+    (complete as jest.Mock).mockResolvedValue('{"amount": 250, "direction": "debit", "merchant": "Chai Point"}');
     (categorize as jest.Mock).mockResolvedValue({ category: 'Food', confidence: 0.8 });
     expect(await engine.runBatch()).toBe(1);
     const got = await db.get<Transaction>('transactions').find(t.id);
-    expect([got.amount, got.direction, got.merchantRaw, got.status]).toEqual([25000, 'credit', 'Chai Point', 'categorized']);
+    expect([got.amount, got.direction, got.merchantRaw, got.status]).toEqual([25000, 'debit', 'Chai Point', 'categorized']);
+  });
+
+  test('an unparsed capture extracted as a credit is filed as Money Received, not given a spend category', async () => {
+    const { db, engine, mkTxn } = await mk(); const t = await mkTxn({ amount: 0, merchantRaw: '[unparsed]' });
+    (complete as jest.Mock).mockResolvedValue('{"amount": 250, "direction": "credit", "merchant": "Chai Point"}');
+    (categorize as jest.Mock).mockClear();
+    await engine.runBatch();
+    const got = await db.get<Transaction>('transactions').find(t.id);
+    const received = (await db.get<any>('categories').query().fetch()).find((c: any) => c.systemKey === 'money_received');
+    expect([got.direction, got.status, got.categoryId]).toEqual(['credit', 'categorized', received.id]);
+    expect(categorize).not.toHaveBeenCalled();
   });
 
   test('invalid extraction leaves the row unparsed', async () => {
