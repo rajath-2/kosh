@@ -4,7 +4,7 @@
     "userInterfaceStyle": "automatic",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.0.7",
+    "version": "1.1.0",
     "web": {
       "bundler": "metro"
     },
@@ -21,7 +21,8 @@
         "USE_BIOMETRIC",
         "USE_FINGERPRINT",
         "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
-        "RECEIVE_BOOT_COMPLETED"
+        "RECEIVE_BOOT_COMPLETED",
+        "REQUEST_INSTALL_PACKAGES"
       ]
     },
     "plugins": [

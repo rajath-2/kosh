@@ -20,6 +20,7 @@ import { handleNotificationEvent } from '@/notifications/notificationEvents';
 import { SessionGate } from '@/auth/SessionGate';
 import { checkSmsPermissionAsync, startSmsListenerServiceAsync } from 'expo-sms-listener';
 import { isSmsCaptureOn } from '@/capture/captureSettings';
+import { cleanupOldApks } from '@/update/updateDownload';
 
 const BATCH_THROTTLE_MS = 15 * 60 * 1000;
 
@@ -42,6 +43,7 @@ export default function RootLayout() {
   }, [done, dbReady]);
 
   useEffect(() => notifee.onForegroundEvent(e => { handleNotificationEvent(e); }), []);
+  useEffect(cleanupOldApks, []); // filesystem only, no network
 
   // Restart the SMS service on app start when permission is already granted (no prompt).
   useEffect(() => {

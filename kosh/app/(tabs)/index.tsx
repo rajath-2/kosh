@@ -6,6 +6,7 @@ import { ManualEntryFab } from '@/components/ManualEntryFab';
 import { SplitBillFab } from '@/components/SplitBillFab';
 import { SpendDonut } from '@/components/SpendDonut';
 import { NeedsReviewBanner } from '@/components/NeedsReviewBanner';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { OwedCard } from '@/components/OwedCard';
 import { useOwnAccounts } from '@/hooks/useOwnAccounts';
 import { useMonthBalance } from '@/hooks/useMonthBalance';
@@ -44,6 +45,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
         <SpendDonut slices={t.slices} totalSpent={t.totalSpent} remaining={t.remaining} balance={bal?.balance} balancePeak={bal?.peak} />
+        <UpdateBanner />
         <NeedsReviewBanner count={t.needsReviewCount} />
         <OwedCard />
         <BudgetBars categories={t.categories} totals={t.budgetByCat} />
