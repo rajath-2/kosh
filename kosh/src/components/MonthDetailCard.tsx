@@ -82,6 +82,22 @@ export function MonthDetailCard({ month, detail: d, names, budgetOf, categoryId 
         </View>
       )}
 
+      {d.merchants.length > 0 && (
+        <View style={{ gap: spacing.stackGapSm }}>
+          <Text style={label}>TOP PLACES</Text>
+          {d.merchants.map(m => (
+            <View key={m.key} accessible accessibilityLabel={`${m.name}, ${rs(m.total)} over ${m.count} ${m.count === 1 ? 'payment' : 'payments'}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.stackGapSm }}>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={[typography.bodyLg, { color: c.onSurface }]}>{m.name}</Text>
+                <Text style={label}>{m.count} {m.count === 1 ? 'PAYMENT' : 'PAYMENTS'}</Text>
+              </View>
+              <Text style={[typography.bodyNote, { color: c.onSurface }]}>{rs(m.total)}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
       {d.biggest.length > 0 && (
         <View style={{ gap: spacing.stackGapSm }}>
           <Text style={label}>BIGGEST SPENDS</Text>

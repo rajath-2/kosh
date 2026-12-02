@@ -36,10 +36,11 @@ export interface MonthDetail<T> {
   cats: { id: string; amount: number; pct: number; delta: number }[]; // categorized spend, biggest first; delta vs the same span of last month
   uncategorized: number;    // needs_review spend: in the total, in no category yet
   biggest: T[];
+  merchants: { key: string; name: string; total: number; count: number }[]; // biggest total first; unnamed payments left out
 }
 
 /** Everything the Trends month card shows for `month`, by the same spend rules as the totals. */
-export function monthDetail<T extends TrendRow>(txns: T[], month: string, months: string[], now: Date, keys: SystemKeyById, top = 5): MonthDetail<T> {
+export function monthDetail<T extends TrendRow & { merchantRaw?: string }>(txns: T[], month: string, months: string[], now: Date, keys: SystemKeyById, top = 5): MonthDetail<T> {
   const prev = shiftMonth(month, -1);
   const inMonth = txns.filter(t => monthKey(t.occurredAt) === month);
   const spends = inMonth.filter(t => isSpend(t, keys));
@@ -64,7 +65,21 @@ export function monthDetail<T extends TrendRow>(txns: T[], month: string, months
     count: spends.length, cats,
     uncategorized: spends.filter(t => t.status === 'needs_review').reduce((s, t) => s + t.amount, 0),
     biggest: [...spends].sort((a, b) => b.amount - a.amount).slice(0, top),
+    merchants: byMerchant(spends).slice(0, top),
   };
+}
+
+/** Spend per payee (same normalised name), biggest total first; `name` is how the latest payment spelled it. */
+function byMerchant<T extends TrendRow & { merchantRaw?: string }>(spends: T[]) {
+  const by = new Map<string, { key: string; name: string; total: number; count: number; last: Date }>();
+  for (const t of spends) {
+    const key = normalizeMerchantKey(t.merchantRaw ?? '');
+    if (!key) continue;
+    const m = by.get(key) ?? { key, name: '', total: 0, count: 0, last: new Date(0) };
+    if (t.occurredAt >= m.last) { m.name = t.merchantRaw!.trim(); m.last = t.occurredAt; }
+    by.set(key, { ...m, total: m.total + t.amount, count: m.count + 1 });
+  }
+  return [...by.values()].sort((a, b) => b.total - a.total || b.count - a.count).map(({ key, name, total, count }) => ({ key, name, total, count }));
 }
 
 export interface Recurring { key: string; sample: string; amount: number; months: number; last: Date }

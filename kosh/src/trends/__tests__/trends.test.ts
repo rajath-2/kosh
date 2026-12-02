@@ -104,3 +104,16 @@ test('budget suggestions: aim at the leanest full month, at most 15% under the u
   expect(suggestBudgets(txns, ['cat'], months, now, keys, () => 500000)).toEqual([{ categoryId: 'cat', usual: 155050, suggested: 130000, current: 500000, tight: false }]);
   expect(suggestBudgets([at(6, 5000)], ['cat'], months, now, keys, () => null)).toEqual([]); // one full month only
 });
+
+test('month detail: top places add up each payee across spellings, biggest total first, unnamed left out', () => {
+  const r = (merchantRaw: string, amount: number, day: number, o: Partial<TrendRow> = {}) => ({ ...row({ amount, occurredAt: new Date(2026, 7, day), ...o }), merchantRaw });
+  const d = monthDetail([
+    r('Swiggy', 30000, 2), r('SWIGGY ', 40000, 9), r('Zepto', 60000, 4), r('', 90000, 5),
+    r('Swiggy', 50000, 10, { categoryId: 'it' }),                           // transfer: not spend
+    r('Swiggy', 50000, 3, { occurredAt: new Date(2026, 6, 3) }),             // last month
+  ], '2026-08', trendMonths(now, 3), now, keys);
+  expect(d.merchants).toEqual([
+    { key: 'swiggy', name: 'SWIGGY', total: 70000, count: 2 },
+    { key: 'zepto', name: 'Zepto', total: 60000, count: 1 },
+  ]);
+});
