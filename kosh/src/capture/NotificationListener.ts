@@ -52,7 +52,9 @@ export function isNoise(text: string): boolean {
   // Bank service SMS (PIN reset, KYC, "thanks for using the app") carry no amount; declined/failed txns moved no money.
   const NO_AMOUNT = !/(rs\.?|inr|₹)\s*:?\s*\d/i.test(text);
   const NOT_DONE = /\b(declined|failed)\b/i;
-  return OTP.test(text) || NO_AMOUNT || NOT_DONE.test(text) || (!MONEY_MOVED.test(text) && (PROMO.test(text) || BILL_DUE.test(text)));
+  // Ads (e.g. a UPI app's loan offer) can carry "credited"/"₹" too; real txn alerts never say these, so they are noise outright.
+  const AD = /\b(pre-?approved|apply|eligible|up ?to|instant(ly)? (loan|credit|cash)|get (a |an |your )?(personal |instant )?loan|loan (offer|of|up))\b/i;
+  return OTP.test(text) || NO_AMOUNT || NOT_DONE.test(text) || AD.test(text) || (!MONEY_MOVED.test(text) && (PROMO.test(text) || BILL_DUE.test(text)));
 }
 
 // v5 API — plan's hasPermission/openSettings don't exist

@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export const schema = appSchema({
-  version: 4,
+  version: 5,
   tables: [
     tableSchema({
       name: 'transactions',
@@ -26,6 +26,7 @@ export const schema = appSchema({
         { name: 'notification_id', type: 'string', isOptional: true },
         // v4: one line per merged capture, "<source>|<text hash>" — any number of copies (app notif, UPI notif, SMS) merge into one row
         { name: 'capture_sources', type: 'string', isOptional: true },
+        { name: 'note', type: 'string', isOptional: true }, // user's own words ("coffee powder"); never from capture
         { name: 'occurred_at', type: 'number', isIndexed: true },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },

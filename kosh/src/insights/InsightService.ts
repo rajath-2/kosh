@@ -4,13 +4,24 @@ import { isAiFeatureOn } from '@/llm/aiFeatures';
 import { formatINR } from '@/format/currency';
 
 export interface Change { name: string; delta: number }
+/** A spend the user annotated ("coffee powder"), so the insight can say what money went on. */
+export interface NotedSpend { note: string; category: string; amount: number }
+const MAX_NOTES = 8;
 
-// Pure prompt builder: only monthly totals (no merchants, no system-category keys); nothing leaves the device.
-export function buildInsightPrompt(months: { month: string; total: number }[], change?: Change): string {
+/** This month's noted debits, biggest first, capped so the prompt stays small. */
+export function notedSpends(txns: { note: string | null; direction: string; amount: number; categoryId: string; occurredAt: Date }[], month: string, categoryName: Record<string, string>, monthOf: (d: Date) => string): NotedSpend[] {
+  return txns.filter(t => t.note && t.direction === 'debit' && t.amount > 0 && monthOf(t.occurredAt) === month)
+    .sort((a, b) => b.amount - a.amount).slice(0, MAX_NOTES)
+    .map(t => ({ note: t.note!.replace(/\s+/g, ' ').trim(), category: categoryName[t.categoryId] ?? 'Other', amount: t.amount }));
+}
+
+// Pure prompt builder: monthly totals plus the user's own notes (no merchants, no system-category keys); nothing leaves the device.
+export function buildInsightPrompt(months: { month: string; total: number }[], change?: Change, notes: NotedSpend[] = []): string {
   const rupees = (p: number) => `₹${(Math.abs(p) / 100).toLocaleString('en-IN')}`;
   const lines = months.map(m => `${m.month}: ${rupees(m.total)}`);
   const fact = change ? `\nBiggest change vs last month: ${change.name} ${change.delta > 0 ? 'up' : 'down'} ${rupees(change.delta)}.` : '';
-  return `You are Kosh, a personal finance assistant. Monthly spending:\n${lines.join('\n')}${fact}\n\nWrite one short sentence (under 18 words) with the most useful observation and a specific ₹ amount.\nExample: Food is up ₹1,200 this month; cooking at home twice a week would cover it.\nSentence:`;
+  const noted = notes.length ? `\nWhat you noted you spent on this month:\n${notes.map(n => `- ${n.note} (${n.category}): ${rupees(n.amount)}`).join('\n')}` : '';
+  return `You are Kosh, a personal finance assistant. Monthly spending:\n${lines.join('\n')}${fact}${noted}\n\nWrite one short sentence (under 18 words) with the most useful observation and a specific ₹ amount.\nExample: Food is up ₹1,200 this month; cooking at home twice a week would cover it.\nSentence:`;
 }
 
 /** Biggest month-over-month category change from the last two values of each series. */
@@ -58,15 +69,16 @@ const cache = new Map<string, Promise<string | null>>();
 export const _clearInsightCache = () => cache.clear();
 
 /** Never throws: LLM missing/failing/empty -> offline insight. Callers show offlineInsight() while this resolves. */
-export async function generateInsight(month: string, months: { month: string; total: number }[], change?: Change): Promise<string> {
+export async function generateInsight(month: string, months: { month: string; total: number }[], change?: Change, notes: NotedSpend[] = []): Promise<string> {
   if (!isModelReady() || (months.every(m => m.total === 0) && !change)) return offlineInsight(change); // nothing to say: don't invite invention
   if (!(await isAiFeatureOn('insights').catch(() => true))) return offlineInsight(change);
-  let p = cache.get(month);
+  const key = notes.length ? `${month}|${JSON.stringify(notes)}` : month; // a new or edited note asks again
+  let p = cache.get(key);
   if (!p) {
-    p = complete(buildInsightPrompt(months, change), 48).then(t => cleanInsight(t, [...months.map(m => m.total), ...(change ? [change.delta] : [])])).catch(() => null)
+    p = complete(buildInsightPrompt(months, change, notes), 48).then(t => cleanInsight(t, [...months.map(m => m.total), ...(change ? [change.delta] : []), ...notes.map(n => n.amount)])).catch(() => null)
       .finally(() => { release().catch(e => console.error('LLM release failed', e)); });
-    cache.set(month, p);
-    p.then(t => { if (!t && cache.get(month) === p) cache.delete(month); });
+    cache.set(key, p);
+    p.then(t => { if (!t && cache.get(key) === p) cache.delete(key); });
   }
   return (await p) ?? offlineInsight(change);
 }

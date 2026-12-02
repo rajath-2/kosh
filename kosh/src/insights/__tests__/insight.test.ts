@@ -2,7 +2,7 @@ jest.mock('@/llm/LlamaService', () => ({ complete: jest.fn(), release: jest.fn(a
 jest.mock('@/llm/model', () => ({ isModelReady: jest.fn() }));
 import { complete } from '@/llm/LlamaService';
 import { isModelReady } from '@/llm/model';
-import { buildInsightPrompt, offlineInsight, biggestChange, generateInsight, _clearInsightCache } from '../InsightService';
+import { buildInsightPrompt, offlineInsight, biggestChange, generateInsight, notedSpends, _clearInsightCache } from '../InsightService';
 
 const months = [{ month: '2026-05', total: 4200000 }, { month: '2026-06', total: 3850000 }, { month: '2026-07', total: 4600000 }];
 beforeEach(() => { jest.clearAllMocks(); _clearInsightCache(); });
@@ -97,4 +97,20 @@ test('model-written insights can be turned off: the plain line shows and the mod
   expect(await generateInsight('2026-07', months, { name: 'Food', delta: 150000 })).toBe(offlineInsight({ name: 'Food', delta: 150000 }));
   expect(complete).not.toHaveBeenCalled();
   await setAiFeatureOn('insights', true);
+});
+
+test('notes: only this month\'s noted debits, biggest first, fed to the prompt; their amounts are allowed figures', async () => {
+  const at = (m: number) => new Date(2026, m, 5);
+  const mk = (note: string | null, amount: number, m = 6, direction = 'debit') => ({ note, amount, direction, categoryId: 'g', occurredAt: at(m) });
+  const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const notes = notedSpends([mk('coffee  powder', 85100), mk(null, 99999), mk('old', 5000, 5), mk('refund', 700, 6, 'credit'), mk('milk', 6000)], '2026-07', { g: 'Groceries' }, key);
+  expect(notes).toEqual([{ note: 'coffee powder', category: 'Groceries', amount: 85100 }, { note: 'milk', category: 'Groceries', amount: 6000 }]);
+  expect(buildInsightPrompt(months, undefined, notes)).toMatch(/coffee powder \(Groceries\): ₹851/);
+
+  (isModelReady as jest.Mock).mockReturnValue(true);
+  (complete as jest.Mock).mockResolvedValue('You spent ₹851 on coffee powder this month.');
+  expect(await generateInsight('2026-07', months, undefined, notes)).toBe('You spent ₹851 on coffee powder this month.');
+  // a new note is a different question: not served from the cache
+  await generateInsight('2026-07', months, undefined, [notes[1]]);
+  expect(complete).toHaveBeenCalledTimes(2);
 });

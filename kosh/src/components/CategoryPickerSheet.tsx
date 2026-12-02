@@ -40,7 +40,7 @@ export function CategoryPickerSheet({ txnId, usage, onClose }: Props) {
       <View style={styles.sheet}>
         <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>Choose category</Text>
         <ScrollView style={styles.list} nestedScrollEnabled>
-          {[...(transfer ? [transfer] : []), ...pickable].map(cat => (
+          {categories.filter(x => x === transfer || pickable.includes(x)).map(cat => (
             <Pressable key={cat.id} accessibilityRole="button" onPress={() => pick(cat.id)} style={styles.row}>
               <MaterialIcons name={cat.systemKey === 'money_sent' ? 'send' : cat.systemKey === 'internal_transfer' ? 'swap-horiz' : categoryIcon(cat.name, cat.systemKey)} size={24} color={c.onSecondaryContainer} />
               <Text style={[typography.bodyLg, styles.name, { color: c.onSurface }]}>{cat.name}</Text>

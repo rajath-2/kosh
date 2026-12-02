@@ -37,6 +37,15 @@ test('debits worded without the classic verbs are kept; bill-due and offers stay
   expect(isNoise('Get 10% cashback offer on your next order')).toBe(true);
 });
 
+test('loan and credit ads are noise even when they mention money moving; real loan EMIs are kept', () => {
+  expect(isNoise('Get a personal loan of up to ₹5,00,000. Apply now')).toBe(true);
+  expect(isNoise('You are pre-approved for ₹2,00,000. Money credited in minutes')).toBe(true);
+  expect(isNoise('Instant loan up to Rs 1 lakh, credited to your bank account')).toBe(true);
+  expect(isNoise('You are eligible for a loan of ₹50,000')).toBe(true);
+  expect(isNoise('Rs 5,000 debited from A/c XX12 towards loan EMI')).toBe(false);
+  expect(isNoise('₹250 paid to Upton Cafe')).toBe(false);
+});
+
 test('handleNotification unwraps v5 payload, filters by allowlist + noise, calls ingest', async () => {
   const ingestMock = captureService.ingest as jest.Mock;
   ingestMock.mockResolvedValue(undefined);

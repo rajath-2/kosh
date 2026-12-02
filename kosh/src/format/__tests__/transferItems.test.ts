@@ -35,6 +35,14 @@ describe('buildTransferItems', () => {
     const s = t({ id: 's', categoryKey: 'money_sent', contactId: 'k', merchantRaw: 'bob@upi' });
     expect(buildTransferItems([s])[0]).toMatchObject({ kind: 'sent', contactId: 'k' });
   });
+  it('maps other incoming money to received, but not bill-split settlements', () => {
+    const r = t({ id: 'r', direction: 'credit', categoryKey: 'food', merchantRaw: 'alice@upi' });
+    const u = t({ id: 'u', direction: 'credit', categoryKey: 'uncategorized' });
+    const st = t({ id: 'st', direction: 'credit', categoryKey: 'settlement' });
+    const spend = t({ id: 'x', direction: 'debit', categoryKey: 'food' });
+    expect(buildTransferItems([r, u, st, spend], 'received').map(i => i.id).sort()).toEqual(['r', 'u']);
+    expect(buildTransferItems([r])[0]).toMatchObject({ kind: 'received', merchantRaw: 'alice@upi' });
+  });
   it('filters and sorts newest first', () => {
     const s = t({ id: 's', categoryKey: 'money_sent', occurredAt: new Date(2026, 0, 5) });
     const rows = [debit, credit, s];

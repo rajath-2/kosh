@@ -26,14 +26,9 @@ test('recompute uses opening balance, counts transfers on both accounts, ignores
   expect(await get(a.id)).toBe(50000);
 });
 
-test('total balance sums every account; an account without a balance yet counts as zero', () => {
-  const { totalBalance } = require('../BalanceService');
-  expect(totalBalance([{ currentBalance: 1000000 }, { currentBalance: -2500 }, { currentBalance: null }])).toBe(997500);
-  expect(totalBalance([])).toBe(0);
-});
-
-test("month peak balance: highest running total since the month began (start-of-month balance counts)", () => {
-  const { monthPeakBalance } = require('../BalanceService');
+test("month balance: end-of-month total and highest running total inside the month (start-of-month balance counts)", () => {
+  const { monthBalance } = require('../BalanceService');
+  const monthPeakBalance = (txns: any[], opening: number, start: number) => monthBalance(txns, opening, start).peak;
   const nov1 = new Date(2026, 10, 1).getTime(), day = 864e5;
   const t = (d: number, dir: 'credit' | 'debit', amt: number) => ({ occurredAt: nov1 + d * day, direction: dir, amount: amt });
   const txns = [t(-5, 'credit', 5000), t(2, 'credit', 20000), t(3, 'debit', 15000), t(4, 'debit', 1000)];
@@ -42,4 +37,8 @@ test("month peak balance: highest running total since the month began (start-of-
   // only spending this month: the peak is the balance the month started with
   expect(monthPeakBalance([t(-1, 'credit', 100), t(1, 'debit', 50)], 0, nov1)).toBe(100);
   expect(monthPeakBalance([], 7000, nov1)).toBe(7000);
+  // a past month (Oct) ignores everything after it: balance and peak are as of Oct 31
+  const oct1 = new Date(2026, 9, 1).getTime();
+  expect(monthBalance(txns, 10000, oct1, nov1 - 1)).toEqual({ balance: 15000, peak: 15000 });
+  expect(monthBalance(txns, 10000, nov1)).toEqual({ balance: 19000, peak: 35000 });
 });

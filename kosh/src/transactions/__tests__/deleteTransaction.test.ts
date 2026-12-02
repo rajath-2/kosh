@@ -3,7 +3,7 @@ import notifee from 'react-native-notify-kit';
 import type Transaction from '@/db/models/Transaction';
 import type Category from '@/db/models/Category';
 import { createOwnAccount } from '@/accounts/OwnAccountService';
-import { deleteTransaction, BILL_SPLIT_DELETE_REFUSAL } from '../TransactionService';
+import { deleteTransaction, setNote, BILL_SPLIT_DELETE_REFUSAL } from '../TransactionService';
 
 async function setup() {
   const db = await makeTestDb();
@@ -52,4 +52,13 @@ test('the adjustment row of a me-only split (no settlement credits) is refused',
   const adjustment = await mk({ sourcePackage: 'bill_split', accountRef: null, accountRefType: null });
   expect(await deleteTransaction(adjustment.id, db)).toBe(BILL_SPLIT_DELETE_REFUSAL);
   expect(await db.get('transactions').query().fetchCount()).toBe(1);
+});
+
+test('setNote stores a trimmed note; blank clears it', async () => {
+  const { db, mk } = await setup();
+  const t = await mk({});
+  await setNote(t.id, '  coffee powder ', db);
+  expect((await db.get<Transaction>('transactions').find(t.id)).note).toBe('coffee powder');
+  await setNote(t.id, '   ', db);
+  expect((await db.get<Transaction>('transactions').find(t.id)).note).toBeNull();
 });

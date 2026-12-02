@@ -12,7 +12,7 @@ import { KoshChip } from '@/components/KoshChip';
 const Separator = () => <View style={{ height: spacing.stackGapSm }} />;
 
 const CHIPS: { key: TransferFilter; label: string }[] = [
-  { key: 'all', label: 'All' }, { key: 'internal', label: 'Internal' }, { key: 'sent', label: 'Money Sent' },
+  { key: 'all', label: 'All' }, { key: 'internal', label: 'Internal' }, { key: 'sent', label: 'Sent' }, { key: 'received', label: 'Received' },
 ];
 
 export default function TransfersScreen() {
@@ -47,7 +47,7 @@ export default function TransfersScreen() {
         />
       ) : (
         <View style={styles.empty}>
-          <Text style={[typography.bodyLg, { color: c.onSurfaceVariant, textAlign: 'center' }]}>{filter === 'all' ? 'No transfers yet.' : `No ${filter === 'internal' ? 'internal transfers' : 'money sent'} yet.`}</Text>
+          <Text style={[typography.bodyLg, { color: c.onSurfaceVariant, textAlign: 'center' }]}>{filter === 'all' ? 'No transfers yet.' : `No ${{ internal: 'internal transfers', sent: 'money sent', received: 'money received' }[filter]} yet.`}</Text>
         </View>
       )}
     </View>
@@ -56,7 +56,7 @@ export default function TransfersScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  chips: { flexDirection: 'row', gap: spacing.stackGapSm, padding: spacing.containerPadding, paddingBottom: 0 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.stackGapSm, padding: spacing.containerPadding, paddingBottom: 0 },
   chip: { paddingHorizontal: spacing.stackGapMd, paddingVertical: spacing.stackGapSm, borderRadius: radius.control },
   list: { padding: spacing.containerPadding },
   day: { paddingVertical: spacing.stackGapSm },

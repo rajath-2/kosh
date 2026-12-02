@@ -6,7 +6,7 @@ import { trendMonths } from '@/trends/TrendsService';
 import type Transaction from '@/db/models/Transaction';
 import type Category from '@/db/models/Category';
 
-const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at'];
+const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'note'];
 
 /** Live transactions for the trailing 6 months plus categories. */
 export function useTrends() {

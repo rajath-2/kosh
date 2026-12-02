@@ -3,12 +3,15 @@ export type TransferTxn = {
   categoryKey: string | null; linkedId: string | null; accountRef: string | null;
   contactId: string | null; merchantRaw: string;
 };
-export type TransferFilter = 'all' | 'internal' | 'sent';
+export type TransferFilter = 'all' | 'internal' | 'sent' | 'received';
 export type TransferItem =
   | { kind: 'internal'; id: string; amount: number; occurredAt: Date; fromRef: string | null; toRef: string | null }
-  | { kind: 'sent'; id: string; amount: number; occurredAt: Date; contactId: string | null; merchantRaw: string };
+  | { kind: 'sent' | 'received'; id: string; amount: number; occurredAt: Date; contactId: string | null; merchantRaw: string };
 
-/** Collapses rows (any order) into one item per transfer pair; unpaired internal rows stay single (other side null). Newest first. */
+/**
+ * Collapses rows (any order) into one item per transfer pair; unpaired internal rows stay single (other side null).
+ * Any other incoming money is 'received', except settlement rows (bill-split bookkeeping, not money in). Newest first.
+ */
 export function buildTransferItems(rows: TransferTxn[], filter: TransferFilter = 'all'): TransferItem[] {
   const byId = new Map(rows.map(r => [r.id, r]));
   const used = new Set<string>();
@@ -31,8 +34,10 @@ export function buildTransferItems(rows: TransferTxn[], filter: TransferFilter =
         occurredAt: pair && pair.occurredAt < r.occurredAt ? pair.occurredAt : r.occurredAt,
         fromRef: debit?.accountRef ?? null, toRef: credit?.accountRef ?? null,
       });
+    } else if (r.direction === 'credit' && r.categoryKey !== 'settlement') {
+      out.push({ kind: 'received', id: r.id, amount: r.amount, occurredAt: r.occurredAt, contactId: r.contactId, merchantRaw: r.merchantRaw });
     }
   }
-  const keep = filter === 'all' ? out : out.filter(i => i.kind === (filter === 'internal' ? 'internal' : 'sent'));
+  const keep = filter === 'all' ? out : out.filter(i => i.kind === filter);
   return keep.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
 }

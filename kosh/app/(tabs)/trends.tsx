@@ -5,7 +5,8 @@ import { MonthlyBarChart } from '@/components/MonthlyBarChart';
 import { CategoryLineChart } from '@/components/CategoryLineChart';
 import { useTrends } from '@/hooks/useTrends';
 import { categorySeries, monthlyTotals } from '@/trends/TrendsService';
-import { biggestChange, generateInsight, offlineInsight } from '@/insights/InsightService';
+import { biggestChange, generateInsight, notedSpends, offlineInsight } from '@/insights/InsightService';
+import { monthKey } from '@/lib/month';
 import { useKoshTheme } from '@/theme/theme';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { KoshChip } from '@/components/KoshChip';
@@ -24,7 +25,9 @@ export default function TrendsScreen() {
     const totals = monthlyTotals(txns, months.length, now, keys);
     const cats = user.map(x => ({ id: x.id, name: x.name, values: categorySeries(txns, x.id, months, keys) }));
     const insightMonths = months.slice(-3).map(m => ({ month: m, total: totals[m].total }));
-    return { totals, cats, insightMonths, change: biggestChange(cats) };
+    const names = Object.fromEntries(categories.map(x => [x.id, x.name]));
+    const notes = notedSpends(txns, months[months.length - 1], names, monthKey);
+    return { totals, cats, insightMonths, change: biggestChange(cats), notes };
   }, [txns, categories, months, now]);
 
   // Reset if the selected category was deleted.
@@ -33,11 +36,11 @@ export default function TrendsScreen() {
   const [insight, setInsight] = useState<string | null>(null);
   const latest = months[months.length - 1];
   const changeKey = d.change ? `${d.change.name}${d.change.delta}` : '';
-  const inputKey = JSON.stringify([d.insightMonths, changeKey]); // stable: effect re-runs only when inputs actually change
+  const inputKey = JSON.stringify([d.insightMonths, changeKey, d.notes]); // stable: effect re-runs only when inputs actually change
   useEffect(() => {
     if (!loaded) return; // skip the empty first emission
     let live = true;
-    generateInsight(latest, d.insightMonths, d.change).then(t => live && setInsight(t));
+    generateInsight(latest, d.insightMonths, d.change, d.notes).then(t => live && setInsight(t));
     return () => { live = false; };
   }, [loaded, latest, inputKey]);
 

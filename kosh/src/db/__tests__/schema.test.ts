@@ -2,7 +2,7 @@ import { appSchema } from '@nozbe/watermelondb';
 import { schema } from '../schema';
 import { migrations } from '../migrations';
 
-test('schema version is 4', () => expect(schema.version).toBe(4));
+test('schema version is 5', () => expect(schema.version).toBe(5));
 
 test('transactions has required indexed columns', () => {
   const t = schema.tables.transactions;
@@ -28,9 +28,8 @@ test('all 12 tables present', () => {
   ].sort());
 });
 
-test('latest migration targets the schema version: capture_sources column + capture_templates table', () => {
+test('latest migration targets the schema version: transactions.note column', () => {
   const last = (migrations as any).sortedMigrations.at(-1);
   expect(last.toVersion).toBe(schema.version);
-  expect(last.steps[0].columns[0].name).toBe('capture_sources');
-  expect(last.steps[1].schema.name).toBe('capture_templates');
+  expect(last.steps[0].columns[0].name).toBe('note');
 });

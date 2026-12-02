@@ -26,5 +26,6 @@ export const migrations = schemaMigrations({
         { name: 'created_at', type: 'number' },
       ] }),
     ] },
+    { toVersion: 5, steps: [addColumns({ table: 'transactions', columns: [{ name: 'note', type: 'string', isOptional: true }] })] },
   ],
 });

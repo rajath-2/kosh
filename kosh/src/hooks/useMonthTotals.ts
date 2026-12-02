@@ -11,7 +11,7 @@ import { observeNeedsReviewCount } from './transactionQueries';
 import type Budget from '@/db/models/Budget';
 
 // Columns the totals/rows depend on, so in-place edits (e.g. categorizing) re-emit.
-const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'merchant_raw'];
+const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'merchant_raw', 'note'];
 
 /** Live Home data for the selected month. Spend rules live in src/totals. */
 export function useMonthTotals() {

@@ -5,6 +5,12 @@ import type Category from '@/db/models/Category';
 import { recomputeForAccounts } from '@/accounts/BalanceService';
 import { cancelFallback } from '@/notifications/FallbackNotifier';
 
+/** Your own note on a transaction ("coffee powder"); blank clears it. Any row can carry one, locked or not. */
+export async function setNote(id: string, note: string, db: Database = defaultDatabase): Promise<void> {
+  const txn = await db.get<Transaction>('transactions').find(id);
+  await db.write(async () => { await txn.update(t => { t.note = note.trim() || null; }); });
+}
+
 export const BILL_SPLIT_DELETE_REFUSAL = "This entry belongs to a bill split and can't be deleted on its own.";
 
 /**

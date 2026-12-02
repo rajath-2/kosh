@@ -8,8 +8,7 @@ import { SpendDonut } from '@/components/SpendDonut';
 import { NeedsReviewBanner } from '@/components/NeedsReviewBanner';
 import { OwedCard } from '@/components/OwedCard';
 import { useOwnAccounts } from '@/hooks/useOwnAccounts';
-import { totalBalance } from '@/accounts/BalanceService';
-import { useBalancePeak } from '@/hooks/useBalancePeak';
+import { useMonthBalance } from '@/hooks/useMonthBalance';
 import { RecentActivity } from '@/components/RecentActivity';
 import { useMonthTotals } from '@/hooks/useMonthTotals';
 import { monthKey, shiftMonth } from '@/lib/month';
@@ -26,7 +25,7 @@ export default function HomeScreen() {
   const t = useMonthTotals();
   const accounts = useOwnAccounts();
   const pull = usePullToRefresh();
-  const peak = useBalancePeak(accounts);
+  const bal = useMonthBalance(accounts, t.month);
   const atCurrent = t.month >= monthKey(new Date()); // can't browse into the future
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -44,7 +43,7 @@ export default function HomeScreen() {
             <MaterialIcons name="chevron-right" size={28} color={atCurrent ? c.outlineVariant : c.onSurface} />
           </Pressable>
         </View>
-        <SpendDonut slices={t.slices} totalSpent={t.totalSpent} remaining={t.remaining} balance={accounts.length ? totalBalance(accounts) : undefined} balancePeak={peak} />
+        <SpendDonut slices={t.slices} totalSpent={t.totalSpent} remaining={t.remaining} balance={bal?.balance} balancePeak={bal?.peak} />
         <NeedsReviewBanner count={t.needsReviewCount} />
         <OwedCard />
         <BudgetBars categories={t.categories} totals={t.budgetByCat} />

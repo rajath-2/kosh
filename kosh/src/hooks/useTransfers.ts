@@ -6,7 +6,7 @@ import type Transaction from '@/db/models/Transaction';
 import type Contact from '@/db/models/Contact';
 import type { TransferTxn } from '@/format/transferItems';
 
-/** Transfer/money_sent rows as plain data (category resolved via id map; relations are async) plus contactId -> label. */
+/** Transfer/money_sent/incoming rows as plain data (category resolved via id map; relations are async) plus contactId -> label. */
 export function useTransfers(db?: Database) {
   const ctxDb = useDatabase();
   const database = db ?? ctxDb;

@@ -42,3 +42,20 @@ test('re-emits on category rename', async () => {
   await db.write(() => cats[0].update(c => { c.name = 'Renamed'; }));
   expect((await next).some(c => c.name === 'Renamed')).toBe(true);
 });
+
+test('transfers query: internal/money_sent rows plus any incoming credit, newest first', async () => {
+  const { observeTransfers } = require('../transactionQueries');
+  const { db, cats } = await setup(); // three debits in a user category: not transfers
+  const key = (k: string) => cats.find(c => c.systemKey === k)!.id;
+  await db.write(async () => {
+    const mk = (merchant: string, direction: 'debit' | 'credit', categoryId: string, at: number) =>
+      db.collections.get<Transaction>('transactions').create(t => {
+        t.rawCaptureText = 'x'; t.captureChannel = 'sms'; t.sourcePackage = 'p'; t.amount = 500; t.direction = direction;
+        t.merchantRaw = merchant; t.categoryId = categoryId; t.status = 'categorized'; t.occurredAt = new Date(at);
+      });
+    await mk('sent', 'debit', key('money_sent'), 4000);
+    await mk('in', 'credit', cats[0].id, 5000);
+  });
+  const rows: Transaction[] = await firstValueFrom(observeTransfers(db));
+  expect(rows.map(t => t.merchantRaw)).toEqual(['in', 'sent']);
+});

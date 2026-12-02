@@ -2,3 +2,10 @@
 
 # pi session state
 .pi/
+
+# Local demo / showcase-video material (not part of the app)
+docs/superpowers/plans/2026-11-28-showcase-video.md
+docs/superpowers/specs/2026-11-28-showcase-video-design.md
+kosh/app/demo-sms.tsx
+kosh/src/demo/
+tools/

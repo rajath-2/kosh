@@ -11,39 +11,39 @@ const time = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minut
 
 export function TransferRow({ item, accountLabels, contactLabels }: Props) {
   const c = useKoshTheme();
-  const sent = item.kind === 'sent';
+  const sent = item.kind === 'sent', received = item.kind === 'received', person = sent || received;
   const acct = (ref: string | null) => (ref && accountLabels[ref]) || '?';
-  const title = sent ? (item.contactId && contactLabels[item.contactId]) || item.merchantRaw : `${acct(item.fromRef)} → ${acct(item.toRef)}`;
+  const title = item.kind === 'internal' ? `${acct(item.fromRef)} → ${acct(item.toRef)}` : (item.contactId && contactLabels[item.contactId]) || item.merchantRaw;
   const amount = formatINR(item.amount).replace(/\.00$/, '');
-  // Internal: green when the destination is known (credit leg exists), grey otherwise; sent: red.
-  const color = sent ? c.error : item.toRef ? c.credit : c.outline;
+  // Internal: green when the destination is known (credit leg exists), grey otherwise; sent: red; received: green.
+  const color = sent ? c.error : item.kind === 'internal' && !item.toRef ? c.outline : c.credit;
 
   return (
     <View
       accessible
-      accessibilityLabel={`${title}, ${sent ? 'money sent' : 'transfer'} ${amount}`}
+      accessibilityLabel={`${title}, ${sent ? 'money sent' : received ? 'money received' : 'transfer'} ${amount}`}
       style={[
         styles.row,
         { backgroundColor: c.surfaceContainerLow },
-        !sent && { borderStyle: 'dashed', borderColor: c.outline },
+        !person && { borderStyle: 'dashed', borderColor: c.outline },
       ]}
     >
-      {sent && <View style={[styles.bar, { backgroundColor: c.chart4 }]} />}
+      {person && <View style={[styles.bar, { backgroundColor: sent ? c.chart4 : c.credit }]} />}
       <View style={[styles.icon, { backgroundColor: c.secondaryContainer }]}>
-        <MaterialIcons name={sent ? 'send' : 'swap-horiz'} size={24} color={c.onSecondaryContainer} />
+        <MaterialIcons name={sent ? 'send' : received ? 'call-received' : 'swap-horiz'} size={24} color={c.onSecondaryContainer} />
       </View>
       <View style={styles.mid}>
         <Text numberOfLines={1} style={[typography.bodyLgSemibold, { color: c.onSurface }]}>{title}</Text>
         <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>
-          {sent ? '' : 'INTERNAL · '}{time(item.occurredAt)}
+          {person ? '' : 'INTERNAL · '}{time(item.occurredAt)}
         </Text>
-        {sent && (
+        {person && (
           <View style={[styles.badge, { backgroundColor: c.tertiaryContainer }]}>
-            <Text style={[typography.labelCaps, { color: c.onTertiaryContainer }]}>MONEY SENT</Text>
+            <Text style={[typography.labelCaps, { color: c.onTertiaryContainer }]}>{sent ? 'MONEY SENT' : 'RECEIVED'}</Text>
           </View>
         )}
       </View>
-      <Text style={[typography.labelMonetary, { color }]}>{sent ? '-' : ''}{amount}</Text>
+      <Text style={[typography.labelMonetary, { color }]}>{sent ? '-' : received ? '+' : ''}{amount}</Text>
     </View>
   );
 }

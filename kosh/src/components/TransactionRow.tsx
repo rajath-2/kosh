@@ -28,7 +28,7 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
   return (
     <View
       accessible
-      accessibilityLabel={`${txn.merchantRaw}, ${label}, ${credit ? 'received' : 'spent'} ${amount}`}
+      accessibilityLabel={`${txn.merchantRaw}${txn.note ? `, ${txn.note}` : ''}, ${label}, ${credit ? 'received' : 'spent'} ${amount}`}
       style={[
         styles.row,
         { backgroundColor: highContrast ? c.errorContainer : c.surfaceContainerLow },
@@ -43,6 +43,7 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
         <Text numberOfLines={1} style={[typography.bodyLgSemibold, { color: muted ? c.outline : c.onSurface }]}>
           {txn.merchantRaw}
         </Text>
+        {!!txn.note && <Text numberOfLines={1} style={[typography.bodyLg, { color: c.onSurfaceVariant, fontStyle: 'italic' }]}>{txn.note}</Text>}
         <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>
           {label.toUpperCase()} · {time(txn.occurredAt)}
         </Text>
