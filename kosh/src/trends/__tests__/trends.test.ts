@@ -47,7 +47,8 @@ test('month detail: totals, comparisons, per-day, categories and biggest spends'
   expect(d.uncategorized).toBe(500);
   expect(d.cats).toEqual([{ id: 'cat', amount: 3000, pct: 3000 / 4500, delta: 1000 }, { id: 'ms', amount: 1000, pct: 1000 / 4500, delta: 1000 }]);
   expect(d.biggest.map(t => t.amount)).toEqual([3000, 1000]);
-  expect(d.forecast).toBe((4500 / 20) * 31);
+  // Day 20 of 31: this month's pace (4500/20) weighted 20/31, June–July's daily rate (6600 over 61 days) the rest.
+  expect(d.forecast).toBeCloseTo(4500 + ((20 / 31) * (4500 / 20) + (11 / 31) * (6600 / 61)) * 11);
   expect(monthDetail([], '2026-07', months, now, keys)).toMatchObject({ total: 0, avg: null, perDay: 0, cats: [], forecast: null, prevToDate: null }); // a past month: no forecast, no same-day comparison
 });
 
@@ -116,4 +117,32 @@ test('month detail: top places add up each payee across spellings, biggest total
     { key: 'swiggy', name: 'SWIGGY', total: 70000, count: 2 },
     { key: 'zepto', name: 'Zepto', total: 60000, count: 1 },
   ]);
+});
+
+test('forecast: repeat payments still due are added once, not multiplied by the pace; starts on day 3 with history', () => {
+  const r = (merchantRaw: string, amount: number, m: number, d: number) => ({ ...row({ amount, occurredAt: new Date(2026, m, d) }), merchantRaw });
+  const history = [5, 6, 7].flatMap(m => [r('Greenview Rentals', 1500000, m, 3), r('Swiggy', 30000, m, 10), r('Swiggy', 31000, m, 20)]); // Jun–Aug
+  const months = trendMonths(new Date(2026, 8, 1), 4); // 2026-06..09
+  const early = monthDetail([...history, r('Swiggy', 9000, 8, 1)], '2026-09', months, new Date(2026, 8, 3), keys);
+  // Sep 3 of 30: rent not paid yet → ₹15,000 due once; other spend: this month 9000/3, history 3×61000 over 92 days.
+  const rate = (3 / 30) * (9000 / 3) + (27 / 30) * ((3 * 61000) / 92);
+  expect(early.forecast).toBeCloseTo(9000 + 1500000 + rate * 27);
+  expect(early.due).toEqual({ total: 1500000, items: [{ key: 'greenview_rentals', name: 'Greenview Rentals', amount: 1500000 }] });
+  // Once the rent is paid it is spent, not due, and it never feeds the daily pace.
+  const paid = monthDetail([...history, r('Swiggy', 9000, 8, 1), r('Greenview Rentals', 1500000, 8, 3)], '2026-09', months, new Date(2026, 8, 4), keys);
+  expect(paid.due).toEqual({ total: 0, items: [] });
+  expect(paid.forecast).toBeCloseTo(1509000 + ((4 / 30) * (9000 / 4) + (26 / 30) * ((3 * 61000) / 92)) * 26);
+  expect(monthDetail(history, '2026-09', months, new Date(2026, 8, 1), keys).forecast).toBeNull(); // day 1: too early, even with history
+});
+
+test('forecast works on model-like rows whose fields are prototype getters (as WatermelonDB records are)', () => {
+  class Rec {
+    constructor(private raw: TrendRow & { merchantRaw: string }) {}
+    get categoryId() { return this.raw.categoryId; } get direction() { return this.raw.direction; } get amount() { return this.raw.amount; }
+    get status() { return this.raw.status; } get billSplitId() { return this.raw.billSplitId; } get occurredAt() { return this.raw.occurredAt; }
+    get merchantRaw() { return this.raw.merchantRaw; }
+  }
+  const rent = [5, 6, 7].map(m => new Rec({ ...row({ amount: 1500000, occurredAt: new Date(2026, m, 3) }), merchantRaw: 'Greenview Rentals' }));
+  const d = monthDetail(rent, '2026-09', trendMonths(new Date(2026, 8, 1), 4), new Date(2026, 8, 3), keys);
+  expect(d.due).toEqual({ total: 1500000, items: [{ key: 'greenview_rentals', name: 'Greenview Rentals', amount: 1500000 }] });
 });

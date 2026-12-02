@@ -22,15 +22,44 @@ export const categorySeries = (txns: TrendRow[], categoryId: string, months: str
   months.map(m => categorySpend(txns, categoryId, m, keys));
 
 const daysIn = (month: string) => { const [y, m] = month.split('-').map(Number); return new Date(y, m, 0).getDate(); };
-// shortcut: a forecast from the first few days is mostly noise (rent on the 1st ×30); a fixed cut-off rather than anything smarter.
-const FORECAST_FROM_DAY = 7;
+// With no earlier full month to lean on, the first days alone are mostly noise; with history the forecast starts sooner.
+const FORECAST_FROM_DAY = 7, FORECAST_FROM_DAY_WITH_HISTORY = 3;
+const firstMonth = (txns: TrendRow[]) => txns.reduce<string | null>((f, t) => { const m = monthKey(t.occurredAt); return f && f <= m ? f : m; }, null);
+
+/**
+ * Month-end forecast for the current month (`day` of it so far): spent so far, plus repeat payments not yet made this
+ * month (each counted once, never multiplied by the pace), plus a typical day's other spending for each day left. The
+ * typical day blends earlier full months' daily rate with this month's, leaning on this month more as it goes on.
+ * shortcut: the first tracked month counts as a full month even if tracking began mid-month, which understates its rate.
+ */
+function forecastMonth<T extends TrendRow & { merchantRaw?: string }>(txns: T[], month: string, day: number, months: string[], keys: SystemKeyById) {
+  const len = daysIn(month);
+  const first = firstMonth(txns);
+  const past = months.filter(m => first && m >= first && m < month);
+  if (day >= len || day < (past.length ? FORECAST_FROM_DAY_WITH_HISTORY : FORECAST_FROM_DAY)) return null;
+  const repeats = recurringPayments(txns, keys); // rows as given: spreading a WatermelonDB model drops its field getters
+  const repeatKeys = new Set(repeats.map(r => r.key));
+  const spendIn = (m: string) => txns.filter(t => monthKey(t.occurredAt) === m && isSpend(t, keys));
+  const other = (rows: T[]) => rows.filter(t => !repeatKeys.has(normalizeMerchantKey(t.merchantRaw ?? ''))).reduce((s, t) => s + t.amount, 0);
+  const now = spendIn(month);
+  const paid = new Set(now.map(t => normalizeMerchantKey(t.merchantRaw ?? '')));
+  const due = repeats.filter(r => !paid.has(r.key));
+  const thisRate = other(now) / day;
+  const pastRate = past.length ? past.reduce((s, m) => s + other(spendIn(m)), 0) / past.reduce((s, m) => s + daysIn(m), 0) : thisRate;
+  const w = day / len;
+  const rate = w * thisRate + (1 - w) * pastRate;
+  const spent = now.reduce((s, t) => s + t.amount, 0);
+  const dueTotal = due.reduce((s, r) => s + r.amount, 0);
+  return { forecast: spent + dueTotal + rate * (len - day), due: { total: dueTotal, items: due.map(r => ({ key: r.key, name: r.sample, amount: r.amount })) } };
+}
 
 export interface MonthDetail<T> {
   total: number; prevTotal: number;
   prevToDate: number | null; // current month only: last month's spend up to the same day, a fair comparison mid-month
   avg: number | null;       // mean of the window's other full months that had spend; null when none did
   perDay: number;           // over days elapsed for the current month, the whole month otherwise
-  forecast: number | null;  // current month only, from day FORECAST_FROM_DAY: this pace carried to month end
+  forecast: number | null;  // current month only: see forecastMonth
+  due: { total: number; items: { key: string; name: string; amount: number }[] } | null; // repeat payments still to come this month, inside the forecast
   income: number;           // credits, minus transfers between own accounts and bill-split settlements
   count: number;
   cats: { id: string; amount: number; pct: number; delta: number }[]; // categorized spend, biggest first; delta vs the same span of last month
@@ -55,12 +84,13 @@ export function monthDetail<T extends TrendRow & { merchantRaw?: string }>(txns:
     .filter(x => x.amount > 0)
     .map(x => ({ ...x, pct: x.amount / total, delta: x.amount - categorySpend(before, x.id, prev, keys) }))
     .sort((a, b) => b.amount - a.amount);
+  const f = current ? forecastMonth(txns, month, days, months, keys) : null;
   return {
     total, prevTotal: monthlySpend(txns, prev, keys),
     prevToDate: current ? monthlySpend(before, prev, keys) : null,
     avg: others.length ? others.reduce((s, v) => s + v, 0) / others.length : null,
     perDay: total / days,
-    forecast: current && days >= FORECAST_FROM_DAY && days < daysIn(month) ? (total / days) * daysIn(month) : null,
+    forecast: f?.forecast ?? null, due: f?.due ?? null,
     income: inMonth.filter(t => t.direction === 'credit' && keys[t.categoryId] !== 'internal_transfer' && keys[t.categoryId] !== 'settlement').reduce((s, t) => s + t.amount, 0),
     count: spends.length, cats,
     uncategorized: spends.filter(t => t.status === 'needs_review').reduce((s, t) => s + t.amount, 0),
@@ -89,10 +119,10 @@ const MIN_REPEATS = 3, AMOUNT_SPREAD = 0.15;
  * Payments that look like rent or a subscription: the same payee exactly once in each month it appears, in at least
  * MIN_REPEATS months, for about the same amount. Payees paid several times a month (food delivery) never qualify.
  */
-export function recurringPayments<T extends TrendRow & { merchantRaw: string }>(txns: T[], keys: SystemKeyById): Recurring[] {
+export function recurringPayments<T extends TrendRow & { merchantRaw?: string }>(txns: T[], keys: SystemKeyById): Recurring[] {
   const by = new Map<string, T[]>();
   for (const t of txns) {
-    const key = normalizeMerchantKey(t.merchantRaw);
+    const key = normalizeMerchantKey(t.merchantRaw ?? '');
     if (!key || t.amount <= 0 || !isSpend(t, keys)) continue;
     by.set(key, [...(by.get(key) ?? []), t]);
   }
@@ -104,7 +134,7 @@ export function recurringPayments<T extends TrendRow & { merchantRaw: string }>(
     const mid = amounts[Math.floor(amounts.length / 2)];
     if (amounts.some(a => Math.abs(a - mid) > mid * AMOUNT_SPREAD)) continue;
     const last = ts.reduce((a, b) => (b.occurredAt > a.occurredAt ? b : a));
-    out.push({ key, sample: last.merchantRaw.trim(), amount: mid, months: months.size, last: last.occurredAt });
+    out.push({ key, sample: (last.merchantRaw ?? '').trim(), amount: mid, months: months.size, last: last.occurredAt });
   }
   return out.sort((a, b) => b.amount - a.amount);
 }
@@ -123,7 +153,7 @@ const TOO_TIGHT = 0.5;
  */
 export function suggestBudgets(txns: TrendRow[], categoryIds: string[], months: string[], now: Date, keys: SystemKeyById,
   budgetOf: (categoryId: string) => number | null): BudgetSuggestion[] {
-  const first = txns.reduce<string | null>((f, t) => { const m = monthKey(t.occurredAt); return f && f <= m ? f : m; }, null);
+  const first = firstMonth(txns);
   const full = months.filter(m => first && m >= first && m < monthKey(now)); // months before tracking began aren't ₹0 months
   if (full.length < MIN_FULL_MONTHS) return [];
   const out: BudgetSuggestion[] = [];

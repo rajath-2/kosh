@@ -16,6 +16,7 @@ import { groupByDay } from '@/format/dayGroups';
 import { useKoshTheme } from '@/theme/theme';
 import { KoshChip } from '@/components/KoshChip';
 import { monthKey, monthLongLabel } from '@/lib/month';
+import { normalizeMerchantKey } from '@/capture/merchantKey';
 import { spacing, typography } from '@/theme/tokens';
 
 const Separator = () => <View style={{ height: spacing.stackGapSm }} />;
@@ -26,10 +27,13 @@ export default function HistoryScreen() {
   const c = useKoshTheme();
   const { needsReview, categorized, categories } = useTransactions();
   // Set by Trends ("Food in November"); empty strings mean no filter, since cleared params can come back as ''.
-  const { month = '', category = '' } = useLocalSearchParams<{ month?: string; category?: string }>();
+  const { month = '', category = '', merchant = '' } = useLocalSearchParams<{ month?: string; category?: string; merchant?: string }>();
   const router = useRouter();
-  const filtered = !!(month || category);
-  const keep = (t: Transaction) => (!month || monthKey(t.occurredAt) === month) && (!category || t.categoryId === category);
+  const filtered = !!(month || category || merchant);
+  const keep = (t: Transaction) => (!month || monthKey(t.occurredAt) === month) && (!category || t.categoryId === category)
+    && (!merchant || normalizeMerchantKey(t.merchantRaw) === merchant); // same payee key Trends groups "Top places" by
+  const payee = merchant ? (categorized.find(t => normalizeMerchantKey(t.merchantRaw) === merchant)?.merchantRaw.trim() ?? merchant) : '';
+  const filterLabel = [payee, category && (categories[category]?.name ?? 'Category'), month ? monthLongLabel(month) : 'All time'].filter(Boolean).join(' · ');
 
   const [fillId, setFillId] = useState<string | null>(null);
   const [pickId, setPickId] = useState<string | null>(null);
@@ -64,8 +68,7 @@ export default function HistoryScreen() {
       sections={sections}
       ListHeaderComponent={filtered ? (
         <View style={{ flexDirection: 'row', paddingBottom: spacing.stackGapSm }}>
-          <KoshChip selected label={`${category ? `${categories[category]?.name ?? 'Category'} · ` : ''}${month ? monthLongLabel(month) : 'All time'}  ✕`}
-            onPress={() => router.setParams({ month: '', category: '' })} />
+          <KoshChip selected label={`${filterLabel}  ✕`} onPress={() => router.setParams({ month: '', category: '', merchant: '' })} />
         </View>
       ) : null}
       ListEmptyComponent={<Text style={[typography.bodyLg, styles.emptyText, { color: c.onSurfaceVariant }]}>Nothing here for this filter.</Text>}

@@ -70,9 +70,6 @@ export default function TrendsScreen() {
       <View style={card}>
         <MonthlyBarChart months={months} values={bars} color={selected === d.moneySent?.id ? c.chart5 : c.chart1} selected={month} onSelect={setPicked} />
       </View>
-      {loaded && <MonthDetailCard month={month} detail={detail} names={d.names} budgetOf={id => budgetOf(id, month)} categoryId={all ? undefined : selected} />}
-
-      {all && loaded && <BudgetSuggestions items={suggestions} names={d.names} />}
       {all && top.length > 0 && (
         <View style={[card, { gap: spacing.stackGapSm }]}>
           <CategoryLineChart months={months} series={catSeries(top)} />
@@ -86,6 +83,9 @@ export default function TrendsScreen() {
           </View>
         </View>
       )}
+      {loaded && <MonthDetailCard month={month} detail={detail} names={d.names} budgetOf={id => budgetOf(id, month)} categoryId={all ? undefined : selected} />}
+
+      {all && loaded && <BudgetSuggestions items={suggestions} names={d.names} />}
       {all && loaded && <RepeatPayments items={d.recurring} />}
     </ScrollView>
   );

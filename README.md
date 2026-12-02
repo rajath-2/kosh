@@ -27,7 +27,7 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
   </tr>
   <tr>
     <td align="center"><img src=".github/media/balance.gif" width="240" alt="Home screen donut flipping from monthly spend to total balance" /><br /><sub><b>Spend and balance</b><br />Budgets at a glance.</sub></td>
-    <td align="center"><img src=".github/media/trends.gif" width="240" alt="Trends screen filtered to one category" /><br /><sub><b>Trends</b><br />Month over month, per category.</sub></td>
+    <td align="center"><img src=".github/media/trends.gif" width="240" alt="Trends: tapping November shows its total and stat pills, then opens where the money went" /><br /><sub><b>Trends</b><br />Tap a month for the details.</sub></td>
     <td align="center"><img src=".github/media/themes.gif" width="240" alt="Home screen in Material You, Coffee, Ocean and Matcha themes, light and dark" /><br /><sub><b>Your colours</b><br />Material You or a built-in theme.</sub></td>
   </tr>
   <tr>
@@ -49,7 +49,7 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
 
 **Plan and review**
 - Monthly budgets per category with overspend alerts.
-- Trends by month and category; tap a month to see how it compares, where the money went, budgets, a month-end forecast and the biggest spends. Trends also suggests budgets from your usual spending and spots repeat payments like rent and subscriptions.
+- Trends by month and category; tap a month to see how it compares, a month-end forecast that counts bills still due, where the money went, top places and the biggest spends. Trends also suggests budgets that trim your usual spending and spots repeat payments like rent and subscriptions.
 - Account balances with an opening balance, and a donut that flips between monthly spend and total balance.
 
 **Split bills**
