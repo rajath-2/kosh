@@ -49,7 +49,7 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
 
 **Plan and review**
 - Monthly budgets per category with overspend alerts.
-- Trends by month and category, with a plain-language insight ("Groceries fell by ₹6,883 versus last month").
+- Trends by month and category; tap a month to see how it compares, where the money went, budgets, a month-end forecast and the biggest spends. Trends also suggests budgets from your usual spending and spots repeat payments like rent and subscriptions.
 - Account balances with an opening balance, and a donut that flips between monthly spend and total balance.
 
 **Split bills**
@@ -159,7 +159,7 @@ sha256sum app/build/outputs/apk/release/app-release.apk
 ## Architecture
 
 ```
-capture ──► parse ──► dedup ──► attribute ──► transfer detection ──► categorize ──► budgets & insights
+capture ──► parse ──► dedup ──► attribute ──► transfer detection ──► categorize ──► budgets & trends
 (SMS,       (regex,             (own account,                        (merchant map,
  notif,      learned shape,      contact)                             on-device model,
  manual)     on-device model)                                         ask the user)

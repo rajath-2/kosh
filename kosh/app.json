@@ -4,7 +4,7 @@
     "userInterfaceStyle": "automatic",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "web": {
       "bundler": "metro"
     },

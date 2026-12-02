@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { SwipeableRow } from '@/components/SwipeableRow';
@@ -13,6 +14,8 @@ import { NeedsReviewHeader } from '@/components/NeedsReviewSection';
 import { useTransactions } from '@/hooks/useTransactions';
 import { groupByDay } from '@/format/dayGroups';
 import { useKoshTheme } from '@/theme/theme';
+import { KoshChip } from '@/components/KoshChip';
+import { monthKey, monthLongLabel } from '@/lib/month';
 import { spacing, typography } from '@/theme/tokens';
 
 const Separator = () => <View style={{ height: spacing.stackGapSm }} />;
@@ -22,6 +25,11 @@ type Section = { title: string; review?: boolean; data: Transaction[] };
 export default function HistoryScreen() {
   const c = useKoshTheme();
   const { needsReview, categorized, categories } = useTransactions();
+  // Set by Trends ("Food in November"); empty strings mean no filter, since cleared params can come back as ''.
+  const { month = '', category = '' } = useLocalSearchParams<{ month?: string; category?: string }>();
+  const router = useRouter();
+  const filtered = !!(month || category);
+  const keep = (t: Transaction) => (!month || monthKey(t.occurredAt) === month) && (!category || t.categoryId === category);
 
   const [fillId, setFillId] = useState<string | null>(null);
   const [pickId, setPickId] = useState<string | null>(null);
@@ -31,11 +39,11 @@ export default function HistoryScreen() {
   for (const t of categorized) usage[t.categoryId] = (usage[t.categoryId] ?? 0) + 1;
 
   const sections: Section[] = [
-    ...(needsReview.length ? [{ title: 'Needs Review', review: true, data: needsReview }] : []),
-    ...groupByDay(categorized, t => t.occurredAt),
+    ...(needsReview.filter(keep).length ? [{ title: 'Needs Review', review: true, data: needsReview.filter(keep) }] : []),
+    ...groupByDay(categorized.filter(keep), t => t.occurredAt),
   ];
 
-  if (!sections.length) {
+  if (!sections.length && !filtered) {
     return (
       <View style={[styles.empty, { backgroundColor: c.background }]}>
         <Text style={[typography.bodyLg, styles.emptyText, { color: c.onSurfaceVariant }]}>
@@ -54,6 +62,13 @@ export default function HistoryScreen() {
       style={{ backgroundColor: c.background }}
       contentContainerStyle={styles.list}
       sections={sections}
+      ListHeaderComponent={filtered ? (
+        <View style={{ flexDirection: 'row', paddingBottom: spacing.stackGapSm }}>
+          <KoshChip selected label={`${category ? `${categories[category]?.name ?? 'Category'} · ` : ''}${month ? monthLongLabel(month) : 'All time'}  ✕`}
+            onPress={() => router.setParams({ month: '', category: '' })} />
+        </View>
+      ) : null}
+      ListEmptyComponent={<Text style={[typography.bodyLg, styles.emptyText, { color: c.onSurfaceVariant }]}>Nothing here for this filter.</Text>}
       keyExtractor={t => t.id}
       stickySectionHeadersEnabled
       renderSectionHeader={({ section }) => (

@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { isAiFeatureOn, setAiFeatureOn, type AiFeature } from '@/llm/aiFeatures';
-import { _clearInsightCache } from '@/insights/InsightService';
 import { styles, switchColors } from './common';
 import { useKoshTheme } from '@/theme/theme';
 import { spacing, typography } from '@/theme/tokens';
@@ -13,21 +12,19 @@ import { KoshButton } from '@/components/KoshButton';
 const FEATURES: Record<AiFeature, { title: string; off: string }> = {
   readMessages: { title: 'Read new bank message formats', off: "Off: messages Kosh can't read wait for you to fill in" },
   categorize: { title: 'Suggest categories', off: 'Off: you pick categories; ones you taught Kosh still apply' },
-  insights: { title: 'Write Trends insights', off: 'Off: Trends shows a plain factual line' },
 };
 
 export function ModelRow() {
   const c = useKoshTheme();
   const { progress, error, ready } = useSyncExternalStore(subscribeDownload, getDownloadState);
   const [delError, setDelError] = useState<string | null>(null);
-  const [on, setOn] = useState<Record<AiFeature, boolean>>({ readMessages: true, categorize: true, insights: true });
+  const [on, setOn] = useState<Record<AiFeature, boolean>>({ readMessages: true, categorize: true });
   useEffect(() => {
     for (const f of Object.keys(FEATURES) as AiFeature[]) isAiFeatureOn(f).then(v => setOn(o => ({ ...o, [f]: v }))).catch(e => console.error('AI setting read failed', e));
   }, []);
   const toggle = (f: AiFeature, v: boolean) => {
     setOn(o => ({ ...o, [f]: v }));
     setAiFeatureOn(f, v).catch(e => console.error('AI setting save failed', e));
-    if (f === 'insights') _clearInsightCache(); // Trends shows the new choice next time it opens
   };
   const start = async () => { setDelError(null); await startDownload(); };
   const remove = async () => {
