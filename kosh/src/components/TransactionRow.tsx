@@ -4,7 +4,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import type Transaction from '@/db/models/Transaction';
 import type Category from '@/db/models/Category';
 import { useKoshTheme } from '@/theme/theme';
-import { fonts, radius, spacing, typography } from '@/theme/tokens';
+import { radius, spacing, typography } from '@/theme/tokens';
 import { categoryIcon } from '@/format/categoryIcon';
 import { formatINR } from '@/format/currency';
 
@@ -44,7 +44,7 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
         <Text numberOfLines={1} style={[typography.bodyLgSemibold, { color: muted ? c.outline : c.onSurface }]}>
           {txn.merchantRaw}
         </Text>
-        {!!txn.note && <Text numberOfLines={1} style={[typography.bodyLg, { color: c.onSurfaceVariant, fontFamily: fonts.monetary, fontSize: 14, lineHeight: 20 }]}>{txn.note}</Text>}
+        {!!txn.note && <Text numberOfLines={1} style={[typography.bodyNote, { color: c.onSurfaceVariant }]}>{txn.note}</Text>}
         <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>
           {label.toUpperCase()} · {time(txn.occurredAt)}
         </Text>

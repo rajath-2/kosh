@@ -68,12 +68,26 @@ test('runScheduledCheck skips a dismissed version, shows a newer one', async () 
 });
 
 test('checkForUpdate surfaces errors and returns only newer releases', async () => {
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 403 });
-  await expect(checkForUpdate()).rejects.toThrow('GitHub said 403');
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
+  await expect(checkForUpdate()).rejects.toThrow('GitHub said 500');
   fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
   await expect(checkForUpdate()).rejects.toThrow('Could not reach GitHub');
   fetchMock.mockResolvedValueOnce(gh('v1.0.7'));
   expect(await checkForUpdate()).toBeNull();
   fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ tag_name: 'v1.0.9', assets: [] }) });
   expect(await checkForUpdate()).toBeNull(); // no apk asset ⇒ nothing to offer
+});
+
+test('busy GitHub and bad replies get friendly messages', async () => {
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 403 });
+  await expect(checkForUpdate()).rejects.toThrow('GitHub is busy, try again later');
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 429 });
+  await expect(checkForUpdate()).rejects.toThrow('GitHub is busy, try again later');
+  fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+  await expect(checkForUpdate()).rejects.toThrow('GitHub sent an unexpected reply');
+});
+
+test('a last check dated in the future (clock was ahead) does not block the monthly check', () => {
+  expect(checkDue(100 * D, 10 * D)).toBe(true);
+  expect(checkDue(100 * D, 99 * D)).toBe(false);
 });

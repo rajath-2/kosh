@@ -30,7 +30,8 @@ export function pickRelease(json: unknown): Release | null {
   return { version: j.tag_name.replace(/^v/, ''), apkUrl: a.browser_download_url, apkSize: a.size };
 }
 
-export const checkDue = (lastCheckAt: number | null, now: number) => lastCheckAt === null || now - lastCheckAt > CHECK_EVERY_MS;
+// abs: a check stamped while the clock was ahead must not block checks until that future date.
+export const checkDue = (lastCheckAt: number | null, now: number) => lastCheckAt === null || Math.abs(now - lastCheckAt) > CHECK_EVERY_MS;
 export const currentVersion = () => Constants.expoConfig?.version ?? '0.0.0';
 
 export async function fetchLatest(): Promise<Release | null> {
@@ -40,8 +41,11 @@ export async function fetchLatest(): Promise<Release | null> {
   try { res = await fetch(LATEST_URL, { signal: ac.signal, headers: { Accept: 'application/vnd.github+json' } }); }
   catch { throw new Error('Could not reach GitHub'); }
   finally { clearTimeout(t); }
+  if (res.status === 403 || res.status === 429) throw new Error('GitHub is busy, try again later'); // rate limit
   if (!res.ok) throw new Error(`GitHub said ${res.status}`);
-  return pickRelease(await res.json());
+  let json: unknown;
+  try { json = await res.json(); } catch { throw new Error('GitHub sent an unexpected reply'); }
+  return pickRelease(json);
 }
 
 export async function checkForUpdate(now = Date.now()): Promise<Release | null> {

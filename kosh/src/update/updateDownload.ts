@@ -28,7 +28,7 @@ const dir = () => new Directory(Paths.cache, 'updates');
 const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 export async function checkNow(): Promise<void> {
-  if (state.phase !== 'idle') return;
+  if (state.phase === 'checking' || state.phase === 'downloading') return;
   set({ phase: 'checking', error: null, upToDate: false });
   try { const r = await checkForUpdate(); set({ phase: 'idle', release: r, upToDate: !r }); }
   catch (e) { set({ phase: 'idle', error: message(e, 'Update check failed') }); }
@@ -36,7 +36,8 @@ export async function checkNow(): Promise<void> {
 
 export async function downloadAndInstall(): Promise<void> {
   const r = state.release, n = native();
-  if (!r || abort || !n) return;
+  if (!r || abort) return;
+  if (!n) { set({ error: "This build can't install updates. Download the APK from GitHub." }); return; }
   if (!n.canInstall()) {
     n.openInstallSettings();
     set({ error: 'Allow "Install unknown apps" for Kosh, then tap again' });
@@ -47,9 +48,9 @@ export async function downloadAndInstall(): Promise<void> {
   if (state.phase === 'ready' && done.exists) { n.install(done.uri.replace(/^file:\/\//, '')); return; }
   const ac = (abort = new AbortController());
   set({ phase: 'downloading', progress: 0, error: null });
-  if (!dir().exists) dir().create({ intermediates: true });
   const tmp = new File(dir(), `kosh-${r.version}.apk.part`);
   try {
+    if (!dir().exists) dir().create({ intermediates: true });
     if (tmp.exists) tmp.delete();
     await File.downloadFileAsync(r.apkUrl, tmp, {
       signal: ac.signal,
@@ -71,5 +72,6 @@ export const cancelUpdateDownload = () => abort?.abort();
 
 // Filesystem only (no network): drop APKs from earlier updates on app start.
 export function cleanupOldApks(): void {
+  if (abort) return; // a download is writing into this folder
   try { const d = dir(); if (d.exists) d.delete(); } catch (e) { console.error('update cleanup failed', e); }
 }

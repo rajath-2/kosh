@@ -20,4 +20,5 @@ export const typography: Record<string, TextStyle> = {
   bodyLgSemibold: font(600, { fontSize: 16, lineHeight: 24 }),
   labelCaps: font(700, { fontSize: 12, lineHeight: 16, letterSpacing: 0.05 * 12 }),
   labelMonetary: font('mono', { fontSize: 18, lineHeight: 24 }),
+  bodyNote: font('mono', { fontSize: 14, lineHeight: 20 }),
 };

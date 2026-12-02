@@ -55,3 +55,12 @@ test('an update found while Home remounts (e.g. after a backup restore) still sh
   expect(texts(second)).toContain('Kosh 1.0.8 is available');
   expect(check.runScheduledCheck).toHaveBeenCalledTimes(1);
 });
+
+test('Open and Dismiss are sibling buttons so TalkBack reaches each one', async () => {
+  check.runScheduledCheck.mockResolvedValue(rel);
+  let r!: renderer.ReactTestRenderer;
+  await act(async () => { r = create(h(UpdateBanner)); });
+  const isBtn = (n: renderer.ReactTestInstance) => typeof n.type !== 'string' && n.props.accessibilityRole === 'button';
+  const open = r.root.find(n => isBtn(n) && n.props.accessibilityLabel === 'Open update in Settings');
+  expect(open.findAll(n => isBtn(n) && n.props.accessibilityLabel === 'Dismiss update')).toHaveLength(0);
+});
