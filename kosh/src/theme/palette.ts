@@ -46,7 +46,7 @@ const coffeeLight = {
   surfaceContainerHigh: '#e5d3c0', surfaceContainerHighest: '#dfc9b4',
   inverseSurface: '#2d0c05', inverseOnSurface: '#f4e9dd', inversePrimary: '#deac76',
   credit: '#3f6b1a', warning: '#9a5b00',
-  chart1: '#591f0b', chart2: '#d99937', chart3: '#9e7148', chart4: '#724641', chart5: '#2c2221', chartOther: '#c5b5a6',
+  chart1: '#591f0b', chart2: '#d99937', chart3: '#4f7a74', chart4: '#b5543a', chart5: '#9e7148', chartOther: '#c5b5a6',
 } as const;
 
 const coffeeDark = {
@@ -61,7 +61,7 @@ const coffeeDark = {
   surfaceContainerHigh: '#22150f', surfaceContainerHighest: '#2b1b14',
   inverseSurface: '#e8c5a5', inverseOnSurface: '#2d0c05', inversePrimary: '#794022',
   credit: '#a9d86a', warning: '#e6c08a',
-  chart1: '#e3c4a2', chart2: '#c5b5a6', chart3: '#e6c08a', chart4: '#c4917c', chart5: '#f1dcc6', chartOther: '#6b5a52',
+  chart1: '#f0d9b5', chart2: '#e0a04a', chart3: '#8fb3ab', chart4: '#d0735a', chart5: '#a5825f', chartOther: '#6b5a52',
 } as const;
 
 // Ocean palette — a beach from above. Light: dry sand paper, deep-sea ink, shallow aqua and seafoam, wet-sand brown.
@@ -92,7 +92,7 @@ const oceanDark = {
   surfaceContainerHigh: '#1a343a', surfaceContainerHighest: '#213e44',
   inverseSurface: '#f5ead9', inverseOnSurface: '#11615f', inversePrimary: '#8a6a45',
   credit: '#9fd8b8', warning: '#e8c088',
-  chart1: '#e3cfae', chart2: '#8ccbc6', chart3: '#c9a47a', chart4: '#5fb8ad', chart5: '#a9c9dd', chartOther: '#5d6e70',
+  chart1: '#e3cfae', chart2: '#8ccbc6', chart3: '#a8865c', chart4: '#e08f7a', chart5: '#7fa6d9', chartOther: '#5d6e70',
 } as const;
 
 export const themes = {

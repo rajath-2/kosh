@@ -55,3 +55,17 @@ test.each(all)('text pairs meet WCAG AA', (p) => {
   for (const [fg, bg] of pairs) expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(p.warning, p.surface)).toBeGreaterThanOrEqual(3);
 });
+
+// Trends draws up to five category lines at once: each pair must be told apart at a glance (CIE76 ΔE ≥ 18).
+const lab = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const [x, y, z] = [(r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, r * 0.2126 + g * 0.7152 + b * 0.0722, (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883].map(f);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+};
+test.each(Object.entries(themes).flatMap(([n, t]) => [[`${n} light`, t.light], [`${n} dark`, t.dark]] as const))('%s chart colours are distinct', (_n, p) => {
+  const cs = [p.chart1, p.chart2, p.chart3, p.chart4, p.chart5].map(lab);
+  for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+    expect(Math.hypot(cs[i][0] - cs[j][0], cs[i][1] - cs[j][1], cs[i][2] - cs[j][2])).toBeGreaterThanOrEqual(18);
+  }
+});

@@ -10,25 +10,28 @@ import { monthKey } from '@/lib/month';
 import { useKoshTheme } from '@/theme/theme';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { KoshChip } from '@/components/KoshChip';
+import { useCategories } from '@/hooks/useCategories';
 
 const MONEY_SENT = 'money_sent';
 
 export default function TrendsScreen() {
   const c = useKoshTheme();
   const { now, months, txns, categories, loaded } = useTrends();
+  const { categories: ordered } = useCategories(); // the user's order from Settings → Categories
   const [tab, setTab] = useState('all');
   const palette = [c.chart1, c.chart2, c.chart3, c.chart4, c.chart5];
 
   const d = useMemo(() => {
     const keys = Object.fromEntries(categories.map(x => [x.id, x.systemKey ?? undefined]));
-    const user = categories.filter(x => !x.systemKey);
+    const rank = new Map(ordered.map((x, i) => [x.id, i]));
+    const user = categories.filter(x => !x.systemKey).sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
     const totals = monthlyTotals(txns, months.length, now, keys);
     const cats = user.map(x => ({ id: x.id, name: x.name, values: categorySeries(txns, x.id, months, keys) }));
     const insightMonths = months.slice(-3).map(m => ({ month: m, total: totals[m].total }));
     const names = Object.fromEntries(categories.map(x => [x.id, x.name]));
     const notes = notedSpends(txns, months[months.length - 1], names, monthKey);
     return { totals, cats, insightMonths, change: biggestChange(cats), notes };
-  }, [txns, categories, months, now]);
+  }, [txns, categories, ordered, months, now]);
 
   // Reset if the selected category was deleted.
   const selected = tab === 'all' || tab === MONEY_SENT || d.cats.some(x => x.id === tab) ? tab : 'all';
@@ -45,7 +48,10 @@ export default function TrendsScreen() {
   }, [loaded, latest, inputKey]);
 
   const catSeries = (ids: typeof d.cats) => ids.map((x, i) => ({ id: x.id, values: x.values, color: palette[i % palette.length] }));
-  const top = [...d.cats].sort((a, b) => b.values.reduce((s, v) => s + v, 0) - a.values.reduce((s, v) => s + v, 0)).slice(0, palette.length);
+  // The biggest categories, shown in the user's order (d.cats is already ordered).
+  const total = (x: (typeof d.cats)[number]) => x.values.reduce((s, v) => s + v, 0);
+  const biggest = new Set([...d.cats].sort((a, b) => total(b) - total(a)).slice(0, palette.length).map(x => x.id));
+  const top = d.cats.filter(x => biggest.has(x.id));
   const one = d.cats.find(x => x.id === selected);
   const tabs = [{ id: 'all', name: 'All' }, ...d.cats, { id: MONEY_SENT, name: 'Money Sent' }];
   const legend = selected === 'all' ? catSeries(top) : [];
