@@ -27,7 +27,7 @@ export function AppLockRow() {
   };
   return (
     <View style={{ gap: spacing.stackGapSm }}>
-      <View style={styles.row}>
+      <View style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
         <Text style={[typography.bodyLg, { color: c.onSurface }]}>App Lock</Text>
         <Switch {...switchColors(c, enabled)} value={enabled} onValueChange={toggle} accessibilityLabel="App Lock" />
       </View>

@@ -10,6 +10,7 @@ import { AppLockRow } from '@/components/settings/AppLockRow';
 import { BackupSection } from '@/components/settings/BackupSection';
 import { PermissionsSection } from '@/components/settings/PermissionsSection';
 import { ModelRow } from '@/components/settings/ModelRow';
+import { ThemeSection } from '@/components/settings/ThemeSection';
 import { AboutSection } from '@/components/settings/AboutSection';
 
 export default function SettingsScreen() {
@@ -21,6 +22,7 @@ export default function SettingsScreen() {
       <ContactsSection />
       <CategoriesSection />
       <BudgetsSection />
+      <ThemeSection />
       <AppLockRow />
       <BackupSection />
       <PermissionsSection />

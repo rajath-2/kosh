@@ -2,6 +2,7 @@ import type { Database } from '@nozbe/watermelondb';
 import { schema } from '@/db/schema';
 import { recomputeAll } from '@/accounts/BalanceService';
 import { bumpDbEpoch } from '@/db/resetEpoch';
+import { getCategoryOrder, setCategoryOrder } from '@/categories/categoryOrder';
 
 // BACKUP_VERSION is the backup FILE FORMAT version; schemaVersion records the DB schema it was dumped from.
 // Older-schema backups import fine (missing columns sanitize to null/default); newer ones are rejected.
@@ -12,7 +13,8 @@ export const TABLES = Object.keys(schema.tables);
 
 type Raw = { id: string; [col: string]: unknown };
 export type BackupData = { [table: string]: Raw[] };
-export type Backup = { version: number; schemaVersion: number; exportedAt: number; data: BackupData };
+// categoryOrder is optional: backups made before it existed simply leave the current order alone.
+export type Backup = { version: number; schemaVersion: number; exportedAt: number; data: BackupData; categoryOrder?: string[] };
 
 // Dangling refs are rejected (never silently repaired) so the user keeps their current data.
 type Fk = { table: string; col: string; target: string; optional?: boolean; when?: (r: any) => boolean };
@@ -39,8 +41,8 @@ export async function dumpAll(db: Database): Promise<BackupData> {
   return data;
 }
 
-export function serializeBackup(data: BackupData): string {
-  return JSON.stringify({ version: BACKUP_VERSION, schemaVersion: SCHEMA_VERSION, exportedAt: Date.now(), data });
+export function serializeBackup(data: BackupData, categoryOrder?: string[]): string {
+  return JSON.stringify({ version: BACKUP_VERSION, schemaVersion: SCHEMA_VERSION, exportedAt: Date.now(), data, categoryOrder });
 }
 
 export type ParseResult = { ok: true; backup: Backup } | { ok: false; error: string };
@@ -53,6 +55,9 @@ export function parseBackup(json: string): ParseResult {
     return { ok: false, error: 'This backup comes from a newer version of Kosh. Update the app first.' };
   }
   if (!j.data || typeof j.data !== 'object' || Array.isArray(j.data)) return { ok: false, error: 'Backup has no data.' };
+  if (j.categoryOrder !== undefined && !(Array.isArray(j.categoryOrder) && j.categoryOrder.every((x: unknown) => typeof x === 'string'))) {
+    return { ok: false, error: 'Backup category order is malformed.' };
+  }
   const ids: { [t: string]: Set<string> } = {};
   for (const [table, rows] of Object.entries<any>(j.data)) {
     if (!TABLES.includes(table)) return { ok: false, error: `Unknown table "${table}" in backup.` };
@@ -97,11 +102,12 @@ export async function importReplace(db: Database, json: string, snapshot: (curre
   const parsed = parseBackup(json);
   if (!parsed.ok) throw new Error(parsed.error);
   let wiped = false;
+  const currentOrder = await getCategoryOrder();
   try {
     await db.write(async () => {
       const current = await dumpAll(db);
       // Data-loss guard: an empty DB must never overwrite (and so destroy) an existing recovery snapshot.
-      if ((current.transactions?.length ?? 0) > 0 || (current.own_accounts?.length ?? 0) > 0) await snapshot(serializeBackup(current));
+      if ((current.transactions?.length ?? 0) > 0 || (current.own_accounts?.length ?? 0) > 0) await snapshot(serializeBackup(current, currentOrder));
       wiped = true;
       try {
         await restore(db, parsed.backup.data);
@@ -116,5 +122,6 @@ export async function importReplace(db: Database, json: string, snapshot: (curre
   } finally {
     if (wiped) bumpDbEpoch(); // reset killed live subscriptions (success or rollback)
   }
+  if (parsed.backup.categoryOrder) await setCategoryOrder(parsed.backup.categoryOrder);
   await recomputeAll(db);
 }

@@ -1,10 +1,10 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useKoshTheme } from '@/theme/theme';
+import { useIsDark, useKoshTheme } from '@/theme/theme';
 import { motion } from '@/theme/tokens';
 import { useBlurTarget, useSheetRegistration } from './sheet/SheetHost';
 import { shouldCloseOnRelease } from './sheet/sheetLogic';
@@ -29,7 +29,7 @@ const TINT_ALPHA = Platform.OS === 'android' && (Platform.Version as number) < 3
 
 function Sheet({ visible, onClose, onExited, children }: { visible: boolean; onClose: () => void; onExited: () => void; children: ReactNode }) {
   const c = useKoshTheme();
-  const dark = useColorScheme() === 'dark';
+  const dark = useIsDark();
   const target = useBlurTarget();
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();

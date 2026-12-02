@@ -1,20 +1,16 @@
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { SwipeableRow } from '@/components/SwipeableRow';
 import type Transaction from '@/db/models/Transaction';
 import { CategoryPickerSheet } from '@/components/CategoryPickerSheet';
-import { RecipientLabelSheet } from '@/components/RecipientLabelSheet';
-import { NoteSheet } from '@/components/NoteSheet';
-import { ActionSheet, type SheetAction } from '@/components/ActionSheet';
 import { UnparsedFillSheet } from '@/components/UnparsedFillSheet';
 import { ManualEntryFab } from '@/components/ManualEntryFab';
 import { SplitBillFab } from '@/components/SplitBillFab';
 import { TransactionRow } from '@/components/TransactionRow';
+import { MORE_HINT, useTransactionMore } from '@/components/TransactionMoreMenu';
 import { NeedsReviewHeader } from '@/components/NeedsReviewSection';
 import { useTransactions } from '@/hooks/useTransactions';
-import { deleteTransaction } from '@/transactions/TransactionService';
-import { unmarkTransfer } from '@/transfers/TransferService';
 import { groupByDay } from '@/format/dayGroups';
 import { useKoshTheme } from '@/theme/theme';
 import { spacing, typography } from '@/theme/tokens';
@@ -29,10 +25,8 @@ export default function HistoryScreen() {
 
   const [fillId, setFillId] = useState<string | null>(null);
   const [pickId, setPickId] = useState<string | null>(null);
-  const [labelTxn, setLabelTxn] = useState<Transaction | null>(null);
-  const [noteTxn, setNoteTxn] = useState<Transaction | null>(null);
-  const [more, setMore] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const pull = usePullToRefresh();
+  const moreMenu = useTransactionMore(categories);
   const usage: Record<string, number> = {};
   for (const t of categorized) usage[t.categoryId] = (usage[t.categoryId] ?? 0) + 1;
 
@@ -75,30 +69,13 @@ export default function HistoryScreen() {
         // Linked rows (paired transfers/settlements) are system-managed; recategorizing would leave a dangling link.
         const locked = !!item.linkedTransactionId;
         const categorize = () => { if (item.isUnparsed) setFillId(item.id); else setPickId(item.id); };
-        // Long-press / More on a categorized, unlinked debit labels the recipient (→ money_sent).
-        const isTransfer = categories[item.categoryId]?.systemKey === 'internal_transfer';
-        const canLabel = item.direction === 'debit' && !locked && !item.isUnparsed && item.status === 'categorized';
         const row = <TransactionRow txn={item} category={categories[item.categoryId]} highContrast={section.review} />;
-        const remove = () => Alert.alert('Delete transaction?', `${item.merchantRaw} will be removed. This can't be undone.`, [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Delete', style: 'destructive', onPress: () => {
-            deleteTransaction(item.id)
-              .then(refusal => { if (refusal) Alert.alert("Can't delete", refusal); })
-              .catch(e => console.error('delete transaction failed', e));
-          } },
-        ]);
-        const more = () => setMore({ title: item.merchantRaw, actions: [
-          { label: item.note ? 'Edit note' : 'Add note', icon: 'edit-note', onPress: () => setNoteTxn(item) },
-          ...(canLabel ? [{ label: 'Label recipient', icon: 'person-add-alt' as const, onPress: () => setLabelTxn(item) }] : []),
-          ...(isTransfer
-            ? [{ label: 'Not a transfer', icon: 'call-split' as const, onPress: () => { unmarkTransfer(item.id).catch(e => console.error('unmark transfer failed', e)); } }] : []),
-          { label: 'Delete', icon: 'delete-outline', destructive: true, onPress: remove },
-        ] });
+        const more = () => moreMenu.open(item);
         // Linked rows can't be recategorized, but can still be deleted (the service unlinks the other leg).
-        if (locked) return <SwipeableRow onMore={more}>{row}</SwipeableRow>;
+        if (locked) return <SwipeableRow onMore={more}><Pressable accessibilityHint={MORE_HINT} onLongPress={more}>{row}</Pressable></SwipeableRow>;
         return (
           <SwipeableRow onCategorize={categorize} onMore={more}>
-            <Pressable accessibilityRole="button" onPress={categorize} onLongPress={canLabel ? () => setLabelTxn(item) : undefined}>{row}</Pressable>
+            <Pressable accessibilityRole="button" accessibilityHint={MORE_HINT} onPress={categorize} onLongPress={more}>{row}</Pressable>
           </SwipeableRow>
         );
       }}
@@ -106,9 +83,7 @@ export default function HistoryScreen() {
       SectionSeparatorComponent={Separator}
     />
     <UnparsedFillSheet txnId={fillId} onClose={() => setFillId(null)} onSaved={id => { setFillId(null); setPickId(id); }} />
-    <RecipientLabelSheet txnId={labelTxn?.id ?? null} merchantRaw={labelTxn?.merchantRaw ?? ''} onClose={() => setLabelTxn(null)} />
-    <ActionSheet title={more?.title} actions={more?.actions ?? null} onClose={() => setMore(null)} />
-    <NoteSheet txnId={noteTxn?.id ?? null} initial={noteTxn?.note ?? ''} onClose={() => setNoteTxn(null)} />
+    {moreMenu.sheets}
     <CategoryPickerSheet txnId={pickId} usage={usage} onClose={() => setPickId(null)} />
     <SplitBillFab />
     <ManualEntryFab />

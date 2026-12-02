@@ -49,7 +49,7 @@ export function ModelRow() {
       {err && <Text style={[typography.bodyLg, { color: c.error }]}>{err}</Text>}
       {ready && <Text style={[typography.labelCaps, { color: c.onSurfaceVariant, marginTop: spacing.stackGapSm }]}>AI FEATURES</Text>}
       {ready && (Object.keys(FEATURES) as AiFeature[]).map(f => (
-        <View key={f} style={styles.row}>
+        <View key={f} style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
           <View style={styles.rowLabel}>
             <Text style={[typography.bodyLg, { color: c.onSurface }]}>{FEATURES[f].title}</Text>
             <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>{FEATURES[f].off}</Text>

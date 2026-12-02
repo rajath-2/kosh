@@ -37,7 +37,7 @@ export function CategoriesSection() {
         <NameEditor key={k.id} initial={k.name} label="Category name" action="Save" onCancel={() => setEditing(null)}
           onSubmit={async v => { await renameCategory(k.id, v, db); setEditing(null); }} />
       ) : (
-        <View key={k.id} style={styles.row}>
+        <View key={k.id} style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
           {arrow(i, -1, k.name)}
           {arrow(i, 1, k.name)}
           <Text style={[typography.bodyLg, styles.rowLabel, { color: c.onSurface }]}>{k.name}{k.isSystem ? ' (built-in)' : ''}</Text>

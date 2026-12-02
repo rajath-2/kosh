@@ -41,7 +41,19 @@ test.each([
   ['dangling assignment', mk({ bill_splits: [{ id: 's' }], bill_split_items: [{ id: 'i', bill_split_id: 's' }], bill_split_item_assignments: [{ id: 'a', item_id: 'i', participant_id: 'p' }] })],
   ['dangling account_ref', mk({ categories: [{ id: 'c' }], transactions: [{ id: 't', category_id: 'c', account_ref: 'gone', account_ref_type: 'own_account' }] })],
   ['dangling category', mk({ categories: [{ id: 'c' }], transactions: [{ id: 't', category_id: 'zzz' }] })],
+  ['malformed category order', mk({}, { categoryOrder: 'a,b' })],
 ])('rejects %s', (_n, json) => { expect(parseBackup(json).ok).toBe(false); });
+
+test('category order travels with the backup; old backups leave it alone', async () => {
+  const { getCategoryOrder, setCategoryOrder } = require('@/categories/categoryOrder');
+  const { db } = await seeded();
+  const json = serializeBackup(await dumpAll(db), ['b', 'a']);
+  await setCategoryOrder(['x']);
+  await importReplace(await makeTestDb(), json, () => {});
+  expect(await getCategoryOrder()).toEqual(['b', 'a']);
+  await importReplace(await makeTestDb(), serializeBackup(await dumpAll(db)), () => {});
+  expect(await getCategoryOrder()).toEqual(['b', 'a']);
+});
 
 test('import replaces data, preserves ids, snapshots first, recomputes balances', async () => {
   const src = await seeded();

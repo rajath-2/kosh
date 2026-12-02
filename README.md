@@ -28,7 +28,10 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
   <tr>
     <td align="center"><img src=".github/media/balance.gif" width="240" alt="Home screen donut flipping from monthly spend to total balance" /><br /><sub><b>Spend and balance</b><br />Budgets at a glance.</sub></td>
     <td align="center"><img src=".github/media/trends.gif" width="240" alt="Trends screen filtered to one category" /><br /><sub><b>Trends</b><br />Month over month, per category.</sub></td>
-    <td align="center" valign="middle"><sub>All data in these clips is fictional.</sub></td>
+    <td align="center"><img src=".github/media/themes.gif" width="240" alt="Home screen in Material You, Coffee, Ocean and Matcha themes, light and dark" /><br /><sub><b>Your colours</b><br />Material You or a built-in theme.</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="3"><sub>All data in these clips is fictional.</sub></td>
   </tr>
 </table>
 
@@ -55,9 +58,9 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
 
 **Yours to control**
 - App lock with device biometrics or passcode.
-- Password-encrypted backup and restore.
+- Password-encrypted backup and restore, including your category order.
 - Separate switches for SMS reading, notification reading and each on-device AI feature.
-- Light and dark themes.
+- Themes: Material You (colours from your wallpaper, the default on Android 12+), Coffee, Ocean and Matcha, each in light and dark. The app can follow the system or stay light or dark.
 
 ## Install
 

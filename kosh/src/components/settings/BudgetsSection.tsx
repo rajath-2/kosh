@@ -26,7 +26,7 @@ export function BudgetsSection() {
       {pickable.map(cat => {
         const cur = budgetFor(budgets, cat.id, month);
         return (
-          <View key={`${cat.id}-${cur}-${bump}`} style={styles.row}>
+          <View key={`${cat.id}-${cur}-${bump}`} style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
             <Text style={[typography.bodyLg, { color: c.onSurface }]}>{cat.name}</Text>
             <TextInput
               keyboardType="numeric" placeholder="No budget" placeholderTextColor={c.onSurfaceVariant}

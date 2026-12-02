@@ -30,11 +30,11 @@ function ContactEditor({ k, onDone }: { k: Contact; onDone: () => void }) {
       <TextInput accessibilityLabel="Contact name" value={label} onChangeText={setLabel} style={input} />
       <TextInput accessibilityLabel="UPI ID or account" value={vpa} onChangeText={setVpa} autoCapitalize="none" style={input} />
       <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>DEFAULT CATEGORY</Text>
-      <View style={[styles.row, { flexWrap: 'wrap', justifyContent: 'flex-start' }]}>
+      <View style={[styles.row, { backgroundColor: c.surfaceContainer, flexWrap: 'wrap', justifyContent: 'flex-start' }]}>
         {options.map(o => <KoshChip key={o.id} label={o.name} selected={o.id === cat} onPress={() => setCat(o.id)} />)}
       </View>
-      <View style={styles.row}><Text style={[typography.bodyLg, { color: c.onSurface }]}>Used for money sent</Text><Switch {...switchColors(c, !!(sent))} value={sent} onValueChange={setSent} /></View>
-      <View style={styles.row}><Text style={[typography.bodyLg, { color: c.onSurface }]}>Used for bill split</Text><Switch {...switchColors(c, !!(split))} value={split} onValueChange={setSplit} /></View>
+      <View style={[styles.row, { backgroundColor: c.surfaceContainer }]}><Text style={[typography.bodyLg, { color: c.onSurface }]}>Used for money sent</Text><Switch {...switchColors(c, !!(sent))} value={sent} onValueChange={setSent} /></View>
+      <View style={[styles.row, { backgroundColor: c.surfaceContainer }]}><Text style={[typography.bodyLg, { color: c.onSurface }]}>Used for bill split</Text><Switch {...switchColors(c, !!(split))} value={split} onValueChange={setSplit} /></View>
       {err && <Text accessibilityRole="alert" style={[typography.bodyLg, { color: c.error }]}>{err}</Text>}
       <KoshButton compact tonal label="Save" onPress={save} />
       <KoshButton compact tonal label="Cancel" onPress={onDone} />
@@ -62,7 +62,7 @@ export function ContactsSection() {
       {contacts.map(k => editing === k.id ? (
         <ContactEditor key={k.id} k={k} onDone={() => setEditing(null)} />
       ) : (
-        <View key={k.id} style={styles.row}>
+        <View key={k.id} style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
           <Text style={[typography.bodyLg, styles.rowLabel, { color: c.onSurface }]}>{k.label}</Text>
           <View style={styles.actions}>
             <KoshButton compact tonal label="Edit" onPress={() => setEditing(k.id)} />

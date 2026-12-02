@@ -48,7 +48,7 @@ export function AccountsSection() {
             await setOpeningBalance(a.id, Math.round(n * 100), db); setEditing(null);
           }} />
       ) : (
-        <View key={a.id} style={styles.row}>
+        <View key={a.id} style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
           <Text style={[typography.bodyLg, styles.rowLabel, { color: c.onSurface }]}>{a.label}{a.accountTail ? ` ····${a.accountTail}` : ''}</Text>
           <Text style={[typography.labelMonetary, { color: c.onSurface, fontFamily: fonts.monetary }]}>{formatINR(a.currentBalance ?? 0)}</Text>
           <View style={styles.actions}>
@@ -60,7 +60,7 @@ export function AccountsSection() {
       {msg && <Text accessibilityRole="alert" style={[typography.bodyLg, { color: c.error }]}>{msg}</Text>}
       {adding ? (
         <View style={{ gap: 8 }}>
-          <View style={[styles.row, { flexWrap: 'wrap', justifyContent: 'flex-start' }]}>
+          <View style={[styles.row, { backgroundColor: c.surfaceContainer, flexWrap: 'wrap', justifyContent: 'flex-start' }]}>
             {BANKS.map(b => <KoshChip key={b.label} label={b.label} selected={b === bank} onPress={() => setBank(b)} />)}
           </View>
           <TextInput accessibilityLabel="Account last 4 digits" placeholder="Last 4 digits" placeholderTextColor={c.onSurfaceVariant}

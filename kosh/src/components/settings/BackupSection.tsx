@@ -68,7 +68,7 @@ export function BackupSection() {
     <View style={{ gap: spacing.stackGapSm }}>
       <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>BACKUP & RESTORE</Text>
       {nudge && (
-        <View style={styles.row}>
+        <View style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
           <Text style={[typography.bodyLg, styles.rowLabel, { color: c.onSurface }]}>{days === null ? 'No backup yet. Export one.' : `Last backup ${days} days ago. Export one.`}</Text>
           <KoshButton compact tonal label="Dismiss" onPress={() => dismissNudge().then(refresh)} />
         </View>

@@ -45,7 +45,7 @@ export function PermissionsSection() {
   }, [refresh]);
   const label = (s: Status) => (s === null ? 'Checking…' : s ? 'Granted' : 'Not granted');
   const row = (title: string, status: string, btn: string, onPress: () => void) => (
-    <View style={styles.row}>
+    <View style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
       <View style={styles.rowLabel}>
         <Text style={[typography.bodyLg, { color: c.onSurface }]}>{title}</Text>
         <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>{status}</Text>
@@ -55,7 +55,7 @@ export function PermissionsSection() {
   );
   return (
     <Section title="PERMISSIONS">
-      <View style={styles.row}>
+      <View style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
         <View style={styles.rowLabel}>
           <Text style={[typography.bodyLg, { color: c.onSurface }]}>Read bank & UPI app notifications</Text>
           <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>
@@ -64,7 +64,7 @@ export function PermissionsSection() {
         </View>
         <Switch {...switchColors(c, readNotifs)} value={readNotifs} onValueChange={toggleNotifs} accessibilityLabel="Read bank and UPI app notifications" />
       </View>
-      <View style={styles.row}>
+      <View style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
         <View style={styles.rowLabel}>
           <Text style={[typography.bodyLg, { color: c.onSurface }]}>Read bank SMS</Text>
           <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>

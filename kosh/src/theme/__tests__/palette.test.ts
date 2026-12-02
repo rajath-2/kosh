@@ -1,4 +1,14 @@
-import { lightPalette, darkPalette } from '../palette';
+import { lightPalette, darkPalette, themes, fromTones } from '../palette';
+
+// Material You check: a grey ramp at exactly Android's tones (M3 tone = CIE L*), so contrast depends only on the role mapping.
+const toneHex = (tone: number) => {
+  const y = tone > 8 ? ((tone + 16) / 116) ** 3 : tone / 903.3;
+  const v = y <= 0.0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - 0.055;
+  return '#' + Math.round(v * 255).toString(16).padStart(2, '0').repeat(3);
+};
+const ramp = [100, 99, 95, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0].map(toneHex);
+const material = fromTones({ accent1: ramp, accent2: ramp, accent3: ramp, neutral1: ramp, neutral2: ramp });
+const all = [...Object.values(themes).flatMap(t => [t.light, t.dark]), material.light, material.dark];
 
 test('light palette has all semantic tokens', () => {
   expect(lightPalette.primary).toBe('#3d1219');
@@ -18,10 +28,8 @@ test('palettes contain required keys', () => {
     'surfaceContainer', 'surfaceContainerHigh', 'surfaceContainerHighest',
     'outline', 'outlineVariant', 'error', 'errorContainer', 'onError',
     'onErrorContainer', 'inverseSurface', 'inverseOnSurface', 'inversePrimary'];
-  for (const k of keys) {
-    expect(lightPalette).toHaveProperty(k);
-    expect(darkPalette).toHaveProperty(k);
-  }
+  for (const p of all) for (const k of Object.keys(lightPalette)) expect(p).toHaveProperty(k);
+  for (const k of keys) expect(lightPalette).toHaveProperty(k);
 });
 
 // WCAG contrast: text pairs must stay readable (≥4.5 body text, ≥3 large/UI).
@@ -35,7 +43,7 @@ const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05);
 };
 
-test.each([lightPalette, darkPalette])('text pairs meet WCAG AA', (p) => {
+test.each(all)('text pairs meet WCAG AA', (p) => {
   const pairs: [string, string][] = [
     [p.onSurface, p.surface], [p.onSurfaceVariant, p.surface], [p.onPrimary, p.primary],
     [p.onPrimaryContainer, p.primaryContainer], [p.onSecondary, p.secondary],
