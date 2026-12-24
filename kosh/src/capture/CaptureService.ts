@@ -3,13 +3,17 @@ import { database as defaultDatabase } from '@/db';
 import Transaction from '@/db/models/Transaction';
 import CategoryMerchantMap from '@/db/models/CategoryMerchantMap';
 import { parseForSource } from './parsers';
-import { isDuplicate, merchantSimilarity, namesConflict, namesIncomparable } from './dedup';
-import { captureEntry, entriesOf, srcId } from './captureEntry';
+import { isDuplicate, merchantSimilarity, namesConflict, namesIncomparable, type MergedGuess } from './dedup';
+import { reconcileImports } from './reconcile';
+import { SPLIT, captureEntry, entriesOf, srcId } from './captureEntry';
 import { normalizeMerchantKey } from './merchantKey';
-import { attributeIngestedTransaction, accountForSource, linkedSmsSenders } from '@/accounts/OwnAccountService';
+import { attributeIngestedTransaction, attributeSource, accountForSource, linkedSmsSenders } from '@/accounts/OwnAccountService';
 import { applyDirectMatch, runPairMatching, systemCategoryId } from '@/transfers/TransferService';
 import { recomputeAll, recomputeForAccounts } from '@/accounts/BalanceService';
-import { applyContactMatch } from '@/contacts/ContactService';
+import { tryDirectMatch } from '@/transfers/directMatch';
+import { applyContactMatch, buildLabelUpdate, findContactMatch } from '@/contacts/ContactService';
+import type Contact from '@/db/models/Contact';
+import type OwnAccount from '@/db/models/OwnAccount';
 import { checkOverspend } from '@/budgets/OverspendNotifier';
 import { maybeShowFallback, cancelFallback } from '@/notifications/FallbackNotifier';
 import { ParsedCapture, CaptureChannel } from './types';
@@ -26,6 +30,7 @@ const DOUBTFUL_WINDOW_MS = 60 * 1000; // names that point to different payees: o
 const REF_WINDOW_MS = 3 * 24 * 60 * 60 * 1000; // a bank can send the second SMS of a payment hours later
 const REFUND_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const REFUND = /\b(refund\w*|revers(al|ed))\b/i;
+const isRefundText = (t: Transaction) => REFUND.test(`${t.rawCaptureText} ${t.secondaryCaptureText ?? ''}`);
 
 const addEntries = (t: Transaction, more: string[]) => [...new Set([...entriesOf(t), ...more])].join('\n');
 /** A row takes one capture per source: a second one from the same app/sender is a different payment (unless same UPI ref). */
@@ -34,12 +39,8 @@ function heardFrom(t: Transaction, key: string): boolean {
   return entriesOf(t).some(e => e.startsWith(key + '|'));
 }
 
-/** A copy merged into a row without a matching ref or name. `took` = what the row got from it, given back if it is split off. */
-interface MergedGuess {
-  channel: string; source: string; text: string; entries: string[]; amount: number; direction: 'debit' | 'credit';
-  merchantRaw: string; upiRefNo: string | null; occurredAt: number; account: string | null;
-  names: [string, string]; took: { ref: boolean; name: boolean; account: boolean };
-}
+/** An SMS from the inbox that Kosh could read. */
+export type ReadSms = { sender: string; body: string; date: number; parsed: ParsedCapture };
 
 export class CaptureService {
   // Optional db so tests can inject a LokiJS database (see src/test/db.ts).
@@ -160,12 +161,96 @@ export class CaptureService {
     return created;
   }
 
-  /** Ends a run of quiet ingests: transfers are paired first, as in a live capture, then the new rows are filed. */
-  async finishQuiet(ids: string[]): Promise<void> {
+  /**
+   * Quiet ingest of many old SMS, oldest first; returns how many rows were added. Every save redraws all open screens
+   * (about a second on a full phone), so rows are saved together. Copies with the same UPI ref are merged on the way;
+   * a message that may be a copy of something without a matching ref goes through ingest, which knows how to tell.
+   */
+  async ingestMany(messages: ReadSms[]): Promise<number> {
+    const [uncategorizedId, internalId] = [await systemCategoryId('uncategorized', this.database), await systemCategoryId('internal_transfer', this.database)];
+    const own = await this.database.collections.get<OwnAccount>('own_accounts').query().fetch();
+    const txns = this.database.collections.get<Transaction>('transactions');
+    const rows = await txns.query().fetch();
+    const taken = new Set(rows.flatMap(entriesOf));
+    type Seen = { ref: string | null; times: number[]; row: boolean };
+    const byAmount = new Map<string, Seen[]>();
+    const see = (amount: number, direction: string, s: Seen) => { const k = `${amount}|${direction}`; byAmount.set(k, [...(byAmount.get(k) ?? []), s]); return s; };
+    for (const t of rows) see(t.amount, t.direction, { ref: t.upiRefNo, times: [t.occurredAt.getTime()], row: true });
+    const items = messages.map(m => {
+      const text = redact(m.body);
+      return { m, text, entry: captureEntry('sms', m.sender, text), seen: see(m.parsed.amount, m.parsed.direction, { ref: m.parsed.upiRefNo || null, times: [m.parsed.timestamp, m.date], row: false }) };
+    });
+    const near = (a: Seen, b: Seen) => a.times.some(x => b.times.some(y => Math.abs(x - y) <= DEDUP_WINDOW_MS));
+    const refKey = (p: ParsedCapture) => `${p.amount}|${p.direction}|${p.upiRefNo}`;
+    const unsure = new Set(items.filter(({ m, entry, seen }) => taken.has(entry)
+      || byAmount.get(`${m.parsed.amount}|${m.parsed.direction}`)!.some(o => o !== seen && (o.ref && seen.ref ? o.row && o.ref === seen.ref : near(o, seen)))));
+    const unsureRefs = new Set([...unsure].filter(i => i.seen.ref).map(i => refKey(i.m.parsed)));
+
+    type Draft = { m: ReadSms; text: string; entries: string[]; second: string | null; account: string | null; merchantRaw: string; internal: boolean };
+    const drafts: Draft[] = [], byRef = new Map<string, Draft>(), oneByOne: ReadSms[] = [];
+    for (const item of items) {
+      const { m, text, entry, seen } = item, key = seen.ref && refKey(m.parsed);
+      if (unsure.has(item) || (key && unsureRefs.has(key))) { oneByOne.push(m); continue; }
+      const account = attributeSource(own.map(a => ({ id: a.id, accountTail: a.accountTail, linkedSourceSmsSender: a.linkedSourceSmsSender ?? null, linkedSourceNotificationPackage: null })), { channel: 'sms', source: m.sender, text: m.body });
+      const first = key ? byRef.get(key) : undefined;
+      if (first && Math.abs(first.m.parsed.timestamp - m.parsed.timestamp) <= REF_WINDOW_MS) {
+        if (first.entries.includes(entry)) continue;
+        first.entries.push(entry);
+        first.second ??= text;
+        first.account ??= account;
+        if (!first.merchantRaw.trim()) first.merchantRaw = m.parsed.merchantRaw;
+        continue;
+      }
+      const draft = { m, text, entries: [entry], second: null, account, merchantRaw: m.parsed.merchantRaw, internal: !!tryDirectMatch(m.parsed, own, account) };
+      drafts.push(draft);
+      if (key) byRef.set(key, draft);
+    }
+    if (drafts.length) await this.database.write(() => this.database.batch(...drafts.map(d => txns.prepareCreate(t => {
+      t.rawCaptureText = d.text; t.captureChannel = 'sms'; t.sourcePackage = d.m.sender; t.captureSources = d.entries.join('\n');
+      if (d.second != null) { t.secondaryCaptureText = d.second; t.secondaryCaptureChannel = 'sms'; }
+      t.amount = d.m.parsed.amount; t.direction = d.m.parsed.direction; t.merchantRaw = d.merchantRaw; t.upiRefNo = d.m.parsed.upiRefNo ?? null;
+      t.occurredAt = new Date(d.m.parsed.timestamp);
+      if (d.account) { t.accountRef = d.account; t.accountRefType = 'own_account'; }
+      t.categoryId = d.internal ? internalId : uncategorizedId; t.status = d.internal ? 'categorized' : 'needs_review';
+    }))));
+    let added = drafts.length;
+    for (const m of oneByOne) if (await this.ingest('sms', m.sender, m.body, m.date, true)) added++;
+    return added;
+  }
+
+  /**
+   * Ends a run of quiet ingests: transfers are paired first, as in a live capture, then every open SMS row is filed by
+   * fileRow's rules in one save. That includes rows left open by an import that was cut off.
+   */
+  async finishQuiet(): Promise<void> {
     await runPairMatching(this.database);
-    for (const id of ids) {
+    const [receivedId, moneySentId] = [await systemCategoryId('money_received', this.database), await systemCategoryId('money_sent', this.database)];
+    const contacts = await this.database.collections.get<Contact>('contacts').query(Q.where('used_for_money_sent', true)).fetch();
+    const learned = new Map((await this.database.collections.get<CategoryMerchantMap>('category_merchant_map').query().fetch()).map(m => [m.merchantKey, m.categoryId]));
+    const refunds: string[] = [], filed: string[] = [];
+    await this.database.write(async () => {
+      const open = await this.database.collections.get<Transaction>('transactions').query(Q.where('status', 'needs_review'), Q.where('capture_channel', 'sms'), Q.where('linked_transaction_id', null)).fetch();
+      const updates = open.flatMap(t => {
+        if (t.isUnparsed || t.amount <= 0) return [];
+        let set: Partial<Pick<Transaction, 'categoryId' | 'status' | 'confidence' | 'counterpartyContactId'>>;
+        if (t.direction === 'credit') {
+          if (isRefundText(t)) { refunds.push(t.id); return []; }
+          set = { categoryId: receivedId, status: 'categorized' };
+        } else {
+          const contact = findContactMatch(t.merchantRaw, contacts), known = learned.get(normalizeMerchantKey(t.merchantRaw) || '-');
+          if (contact) set = buildLabelUpdate(contact, contacts.find(c => c.id === contact)!.defaultCategoryId ?? moneySentId);
+          else if (known && known !== receivedId) set = { categoryId: known, status: 'categorized', confidence: 1.0 };
+          else return [];
+        }
+        filed.push(t.id);
+        return [t.prepareUpdate(x => { Object.assign(x, set); })];
+      });
+      if (updates.length) await this.database.batch(...updates);
+    });
+    for (const id of refunds) { // after the purchases they undo
       try { await this.fileRow(id, true); } catch (e) { console.error('filing imported row failed', e); }
     }
+    for (const id of filed) cancelFallback(id).catch(e => console.error('fallback cancel failed', e));
     await recomputeAll(this.database);
   }
 
@@ -188,7 +273,7 @@ export class CaptureService {
    * payee, or, when the message names nobody, the only recent payment of exactly that amount. Otherwise it stays Money Received.
    */
   private async fileRefund(txn: Transaction): Promise<void> {
-    if (txn.direction !== 'credit' || !stillOpen(txn) || !REFUND.test(`${txn.rawCaptureText} ${txn.secondaryCaptureText ?? ''}`)) return;
+    if (txn.direction !== 'credit' || !stillOpen(txn) || !isRefundText(txn)) return;
     const at = txn.occurredAt.getTime();
     const cats = await this.database.collections.get<Category>('categories').query(Q.where('system_key', null)).fetch();
     const paid = await this.database.collections.get<Transaction>('transactions').query(
@@ -257,7 +342,9 @@ export class CaptureService {
   private async differentPayees(a: string, b: string): Promise<boolean> {
     if (!a.trim() || !b.trim()) return false;
     const [vpa, name] = a.includes('@') ? [a, b] : [b, a];
-    const past = await this.database.collections.get<Transaction>('transactions').query(Q.where('merged_guess', Q.like(`%${Q.sanitizeLikeString(vpa)}%`))).fetch();
+    const past = await this.database.collections.get<Transaction>('transactions').query(
+      Q.where('merged_guess', Q.like(`%${Q.sanitizeLikeString(vpa)}%`)), Q.where('capture_channel', Q.notEq('manual_entry')), // "lunch" isn't the payee's name
+    ).fetch();
     const seen = past.flatMap(t => {
       const { names } = JSON.parse(t.mergedGuess!) as MergedGuess;
       return names.includes(vpa) ? names.filter(n => n && n !== vpa) : [];
@@ -287,13 +374,13 @@ export class CaptureService {
       });
       const account = g.account && accounts.has(g.account) ? g.account : null;
       return txns.create(t => {
-        t.rawCaptureText = g.text; t.captureChannel = g.channel as Transaction['captureChannel']; t.sourcePackage = g.source; t.captureSources = g.entries.join('\n');
+        t.rawCaptureText = g.text; t.captureChannel = g.channel as Transaction['captureChannel']; t.sourcePackage = g.source; t.captureSources = [...g.entries, SPLIT].join('\n');
         t.amount = g.amount; t.direction = g.direction; t.merchantRaw = g.merchantRaw; t.upiRefNo = g.upiRefNo; t.occurredAt = new Date(g.occurredAt);
         t.categoryId = uncategorizedId; t.status = 'needs_review'; t.accountRef = account; t.accountRefType = account ? 'own_account' : null;
       });
     });
     if (!created) return false;
-    try { await this.fileRow(created.id); await recomputeAll(this.database); }
+    try { await this.fileRow(created.id); await reconcileImports(this.database); await recomputeAll(this.database); }
     catch (e) { console.error('filing split-off row failed', e); }
     return true;
   }

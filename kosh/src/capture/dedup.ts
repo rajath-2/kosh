@@ -47,6 +47,13 @@ export function namesConflict(a: string, b: string): boolean {
   return !tokenize(name).some(w => w.length >= 3 && letters.includes(w.replace(/\d/g, '') || '-'));
 }
 
+/** A copy merged into a row without a matching ref or name. `took` = what the row got from it, given back if it is split off. */
+export interface MergedGuess {
+  channel: string; source: string; text: string; entries: string[]; amount: number; direction: 'debit' | 'credit';
+  merchantRaw: string; upiRefNo: string | null; occurredAt: number; account: string | null;
+  names: [string, string]; took: { ref: boolean; name: boolean; account: boolean };
+}
+
 function tokenize(s: string): string[] {
   return s.replace(/@\S+/g, '').toLowerCase().match(/[a-z0-9]+/g) ?? [];
 }

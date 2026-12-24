@@ -8,12 +8,13 @@ import { linkedSmsSenders } from '@/accounts/OwnAccountService';
 import { computeBalance } from '@/accounts/BalanceService';
 import { ALLOWED_SMS_SENDERS, isAllowedSmsSender } from './allowlists';
 import { captureEntry, exactEntriesOf } from './captureEntry';
-import { CaptureService } from './CaptureService';
+import { CaptureService, type ReadSms } from './CaptureService';
 import { getSmsScannedAt, isSmsCaptureOn, noteCapture, setSmsScannedAt } from './captureSettings';
 import { getDeletedCaptures } from './deletedCaptures';
 import { parseLearned, sourceKey } from './learnedTemplates';
 import { isNoise } from './NotificationListener';
 import { parseForSource } from './parsers';
+import { reconcileImports } from './reconcile';
 import { redact } from './redact';
 
 export type InboxSms = { sender: string; body: string; date: number };
@@ -74,21 +75,20 @@ export function importSms(since: number, maxUnread = MAX_UNREAD, db: Database = 
     });
     if (!fresh.length) return { added: 0, toFill: 0, unread: 0 };
     await anchorOpeningBalances(db);
-    const readable: InboxSms[] = [], unknown: InboxSms[] = [];
+    const readable: ReadSms[] = [], unknown: InboxSms[] = [];
     for (const m of fresh) {
-      const ok = parseForSource(m.sender, m.body, m.date) ?? await parseLearned(db, 'sms', m.sender, redact(m.body), m.date);
-      (ok ? readable : unknown).push(m);
+      const parsed = parseForSource(m.sender, m.body, m.date) ?? await parseLearned(db, 'sms', m.sender, redact(m.body), m.date);
+      if (parsed) readable.push({ ...m, parsed }); else unknown.push(m);
     }
     const toFill = maxUnread ? unknown.slice(-maxUnread) : [];
     const svc = new CaptureService(db);
-    const ids: string[] = [];
+    const noAccount = rows.filter(t => !t.accountRef);
+    const added = await svc.ingestMany(readable);
     let filled = 0;
-    for (const m of [...readable, ...toFill]) {
-      const row = await svc.ingest('sms', m.sender, m.body, m.date, true);
-      if (row) { ids.push(row.id); if (row.isUnparsed) filled++; }
-    }
-    await svc.finishQuiet(ids);
-    return { added: ids.length - filled, toFill: filled, unread: unknown.length - toFill.length };
+    for (const m of toFill) if (await svc.ingest('sms', m.sender, m.body, m.date, true)) filled++;
+    const merged = await reconcileImports(db, new Set(noAccount.filter(t => t.accountRef).map(t => t.id)));
+    await svc.finishQuiet();
+    return { added: Math.max(0, added - merged), toFill: filled, unread: unknown.length - toFill.length };
   });
   running = run;
   return run;

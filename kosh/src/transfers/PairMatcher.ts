@@ -1,7 +1,7 @@
 export interface TxnRow {
   id: string; amount: number; direction: 'debit' | 'credit';
   accountRef: string | null; accountRefType: string | null;
-  linkedTransactionId: string | null; occurredAt: number;
+  linkedTransactionId: string | null; occurredAt: number; upiRefNo?: string | null;
 }
 
 // Closest-in-time debit+credit pair across DIFFERENT own accounts.
@@ -16,7 +16,8 @@ export function findPair(txns: TxnRow[], windowMs: number): { debitId: string; c
       if (d.amount !== c.amount) continue;
       if (d.accountRef === c.accountRef) continue; // same account = not a transfer between your accounts
       const delta = Math.abs(d.occurredAt - c.occurredAt);
-      if (delta > windowMs) continue;
+      // Both banks quote the same UPI ref for one transfer, however late the second SMS came.
+      if (delta > windowMs && !(d.upiRefNo && d.upiRefNo === c.upiRefNo)) continue;
       if (!best || delta < best.delta) best = { debitId: d.id, creditId: c.id, delta };
     }
   }

@@ -51,17 +51,19 @@ export async function runPairMatching(db: Database = defaultDatabase): Promise<v
     const rows = candidates.map(t => ({
       id: t.id, amount: t.amount, direction: t.direction, accountRef: t.accountRef,
       accountRefType: t.accountRefType, linkedTransactionId: null as string | null,
-      occurredAt: t.occurredAt.getTime(),
+      occurredAt: t.occurredAt.getTime(), upiRefNo: t.upiRefNo,
     }));
+    const updates: Transaction[] = [];
     for (let pair = findPair(rows, PAIR_WINDOW_MS); pair; pair = findPair(rows, PAIR_WINDOW_MS)) {
       const { debitId, creditId } = pair;
-      await db.batch(
+      updates.push(
         byId.get(debitId)!.prepareUpdate(t => { t.categoryId = internalId; t.status = 'categorized'; t.linkedTransactionId = creditId; }),
         byId.get(creditId)!.prepareUpdate(t => { t.categoryId = internalId; t.status = 'categorized'; t.linkedTransactionId = debitId; }),
       );
       linked.push(debitId, creditId);
       for (const r of rows) if (r.id === debitId) r.linkedTransactionId = creditId; else if (r.id === creditId) r.linkedTransactionId = debitId;
     }
+    if (updates.length) await db.batch(...updates); // one save, one redraw
   });
   await cancelFallbacks(linked);
 }

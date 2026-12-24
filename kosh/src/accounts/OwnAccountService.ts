@@ -8,6 +8,9 @@ import { createManualEntry } from '@/manual/ManualEntryService';
 import type Category from '@/db/models/Category';
 import { CaptureChannel } from '@/capture/types';
 
+/** Text of the entry "Update balance" adds; imports look for it. */
+export const BALANCE_ADJUSTMENT = 'Balance adjustment';
+
 // account_ref/account_ref_type ALWAYS = source attribution:
 // which REGISTERED account the event happened ON, via the capture channel.
 // Several accounts at one bank share a sender: the account number in the message decides (the first one in it, since a
@@ -112,7 +115,7 @@ export async function setCurrentBalance(id: string, paise: number, db: Database 
   // "Other" is a user category that can be renamed or deleted; fall back to Uncategorized.
   const cat = cats.find(c => !c.systemKey && c.name.toLowerCase() === 'other') ?? cats.find(c => c.systemKey === 'uncategorized')!;
   await createManualEntry({
-    uiDirection: gap < 0 ? 'expense' : 'income', amountPaise: Math.abs(gap), merchant: 'Balance adjustment',
+    uiDirection: gap < 0 ? 'expense' : 'income', amountPaise: Math.abs(gap), merchant: BALANCE_ADJUSTMENT,
     categoryId: cat.id, accountId: id, counterpartyAccountId: null, date: new Date(),
   }, db);
 }

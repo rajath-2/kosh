@@ -8,5 +8,8 @@ export const srcId = (channel: string, source: string) => `${channel}:${sourceKe
 export const captureEntry = (channel: string, source: string, text: string) => `${srcId(channel, source)}|${textHash(text)}`;
 export const entriesOf = (t: Transaction) => t.captureSources?.split('\n') ?? [`${srcId(t.captureChannel, t.sourcePackage)}|`];
 
+/** Extra capture_sources lines, not messages. SPLIT: the user split this row off, so it is never merged again. COUNTED: earlier balance adjustments already allow for it. */
+export const SPLIT = 'split|', COUNTED = 'counted|';
+
 /** Entries that identify the exact messages behind a row; rows from before capture_sources existed are hashed from their text. */
 export const exactEntriesOf = (t: Transaction) => t.captureSources?.split('\n') ?? [captureEntry(t.captureChannel, t.sourcePackage, t.rawCaptureText)];

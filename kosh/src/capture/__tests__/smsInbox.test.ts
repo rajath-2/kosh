@@ -85,3 +85,30 @@ test('catch-up: the first run only marks the time, later ones add what was misse
   await catchUpSms(db, read);
   expect(read).not.toHaveBeenCalled();
 });
+
+test('a large import saves in a few steps, not one per message: each save redraws every open screen', async () => {
+  const db = await makeTestDb();
+  const adapter = db.adapter as unknown as { batch: (...a: unknown[]) => Promise<void> };
+  const batch = jest.spyOn(adapter, 'batch');
+  const list = Array.from({ length: 300 }, (_, i) => sms(`p${i % 40}@ybl`, String(100000000001 + i), `${10 + (i % 25)}.00`, 300 - i));
+  expect((await importPastSms(365, db, inbox(list))).added).toBe(300);
+  expect(batch.mock.calls.length).toBeLessThan(10);
+});
+
+test('both SMS a bank sends for one payment become one row in a large import', async () => {
+  const db = await makeTestDb();
+  const m = sms('a@ybl', '100000000001', '50.00', 5);
+  const twin = { ...m, sender: 'AD-KOTAKD-S', date: m.date + 60_000, body: `${m.body} Thank you` };
+  expect((await importPastSms(30, db, inbox([m, twin]))).added).toBe(1);
+  expect((await db.get<Transaction>('transactions').query().fetch())[0].captureSources!.split('\n')).toHaveLength(2);
+  expect((await importPastSms(30, db, inbox([m, twin]))).added).toBe(0);
+});
+
+test('rows left open by an import that was cut off are filed by the next one', async () => {
+  const db = await makeTestDb();
+  const got = { ...sms('a@ybl', '100000000001', '50.00', 5), body: 'Received Rs.80.00 in your Kotak Bank AC X4321 from b@ybl on 23-07-26.UPI Ref:100000000001.' };
+  const row = (await new CaptureService(db).ingest('sms', got.sender, got.body, got.date, true))!; // app closed before finishQuiet
+  expect(row.status).toBe('needs_review');
+  await importPastSms(30, db, inbox([got, sms('c@ybl', '100000000002', '70.00', 1)]));
+  expect(row.status).toBe('categorized');
+});
