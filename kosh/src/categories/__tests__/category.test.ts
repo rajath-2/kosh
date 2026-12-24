@@ -1,7 +1,8 @@
 import { makeTestDb } from '@/test/db';
 import { addCategory, deleteCategory, renameCategory } from '../CategoryService';
 import { deleteContact, updateContact } from '@/contacts/ContactService';
-import { deleteOwnAccount, setOpeningBalance } from '@/accounts/OwnAccountService';
+import { deleteOwnAccount, setCurrentBalance } from '@/accounts/OwnAccountService';
+import { recomputeAll } from '@/accounts/BalanceService';
 import type Category from '@/db/models/Category';
 
 const txn = (t: any, cat: string, extra: any = {}) => Object.assign(t, {
@@ -60,7 +61,7 @@ test('delete contact nulls counterparty link, keeps category; account delete blo
   expect(await db.get('own_accounts').query().fetchCount()).toBe(1);
 });
 
-test('delete contact nulls bill-split participant links; account blocked by bill split; opening balance recomputes; updateContact', async () => {
+test('delete contact nulls bill-split participant links; account blocked by bill split; set current balance survives recompute; updateContact', async () => {
   const db = await makeTestDb();
   const cat = (await db.get<Category>('categories').query().fetch())[0];
   let kid = '';
@@ -71,8 +72,12 @@ test('delete contact nulls bill-split participant links; account blocked by bill
     await db.get<any>('bill_split_participants').create(p => { p.billSplitId = 's1'; p.name = 'x'; p.linkedContactId = kid; });
     await db.get<any>('transactions').create(t => txn(t, cat.id, { accountRef: 'acc1', accountRefType: 'own_account', amount: 30 }));
   });
-  await setOpeningBalance('acc1', 5000, db);
-  expect((await db.get<any>('own_accounts').find('acc1')).currentBalance).toBe(4970);
+  await setCurrentBalance('acc1', 5000, db);
+  expect((await db.get<any>('own_accounts').find('acc1')).openingBalance).toBe(100);
+  const adj = (await db.get<any>('transactions').query().fetch()).find((t: any) => t.merchantRaw === 'Balance adjustment');
+  expect([adj.direction, adj.amount, adj.categoryId]).toEqual(['credit', 4930, (await db.get<Category>('categories').query().fetch()).find(c => c.name === 'Other')!.id]);
+  await recomputeAll(db);
+  expect((await db.get<any>('own_accounts').find('acc1')).currentBalance).toBe(5000);
   expect(await deleteOwnAccount('acc1', db)).toBe(false);
   await updateContact(kid, { label: ' b ', vpaOrAccountRef: 'z@y', defaultCategoryId: cat.id, usedForMoneySent: false, usedForBillSplit: true }, db);
   const k = await db.get<any>('contacts').find(kid);

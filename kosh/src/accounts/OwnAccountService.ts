@@ -3,7 +3,9 @@ import type { Database } from '@nozbe/watermelondb';
 import { database as defaultDatabase } from '@/db';
 import OwnAccount from '@/db/models/OwnAccount';
 import Transaction from '@/db/models/Transaction';
-import { recomputeForAccounts } from '@/accounts/BalanceService';
+import { computeBalance } from '@/accounts/BalanceService';
+import { createManualEntry } from '@/manual/ManualEntryService';
+import type Category from '@/db/models/Category';
 import { CaptureChannel } from '@/capture/types';
 
 // account_ref/account_ref_type ALWAYS = source attribution:
@@ -79,9 +81,20 @@ export async function deleteOwnAccount(id: string, db: Database = defaultDatabas
   });
 }
 
-/** Opening balance is the editable input; current balance is re-derived from the ledger. */
-export async function setOpeningBalance(id: string, paise: number | null, db: Database = defaultDatabase): Promise<void> {
+/**
+ * Sets what the account holds now (e.g. after a missed transaction) by adding a "Balance adjustment" entry dated now
+ * under Other for the gap, so past months' balances and trends are untouched.
+ */
+export async function setCurrentBalance(id: string, paise: number, db: Database = defaultDatabase): Promise<void> {
   const acc = await db.get<OwnAccount>('own_accounts').find(id);
-  await db.write(async () => { await acc.update(a => { a.openingBalance = paise; }); });
-  await recomputeForAccounts([id], db);
+  const rows = await db.get<Transaction>('transactions').query(Q.where('account_ref', id), Q.where('account_ref_type', 'own_account')).fetch();
+  const gap = paise - computeBalance(rows, acc.openingBalance ?? 0);
+  if (gap === 0) return;
+  const cats = await db.get<Category>('categories').query().fetch();
+  // "Other" is a user category that can be renamed or deleted; fall back to Uncategorized.
+  const cat = cats.find(c => !c.systemKey && c.name.toLowerCase() === 'other') ?? cats.find(c => c.systemKey === 'uncategorized')!;
+  await createManualEntry({
+    uiDirection: gap < 0 ? 'expense' : 'income', amountPaise: Math.abs(gap), merchant: 'Balance adjustment',
+    categoryId: cat.id, accountId: id, counterpartyAccountId: null, date: new Date(),
+  }, db);
 }

@@ -1,4 +1,4 @@
-import { isNoise, handleNotification } from '../NotificationListener';
+import { isNoise, isNotificationNoise, handleNotification } from '../NotificationListener';
 import { captureService } from '../CaptureService';
 
 // Stubbed so the listener test never touches the db.
@@ -80,4 +80,27 @@ test('notification reading switched off: nothing from any app is read or stored'
   await setNotificationCaptureOn(true);
   await handleNotification({ notification: JSON.stringify({ app: 'com.phonepe.app', text: 'Debited Rs.450.00 via UPI at ZOMATO', time: '1' }) });
   expect(ingestMock).toHaveBeenCalledTimes(1);
+});
+
+test('notification gate: amount-only ads and rewards are noise, real UPI payments are kept', () => {
+  expect(isNotificationNoise('Recharge your ₹239 plan and stay connected')).toBe(true);
+  expect(isNotificationNoise('Get ₹100 when your friend makes their first payment')).toBe(true);
+  expect(isNotificationNoise('You won a scratch card! Paid ₹200 to unlock ₹50')).toBe(true);
+  expect(isNotificationNoise('Invite friends and earn ₹201 when they pay')).toBe(true);
+  expect(isNotificationNoise('₹250 paid to Upton Cafe')).toBe(false);
+  expect(isNotificationNoise('Asha sent you ₹500')).toBe(false);
+  expect(isNotificationNoise('Payment of ₹120 to Chai Point successful')).toBe(false);
+  expect(isNotificationNoise('₹1,000 received from Ravi')).toBe(false);
+});
+
+test('notification title is read: GPay-style amount in the title, "tap to view" in the text', async () => {
+  const ingestMock = captureService.ingest as jest.Mock;
+  ingestMock.mockClear();
+  const app = 'com.google.android.apps.nbu.paisa.user';
+  await handleNotification({ notification: JSON.stringify({ app, title: '₹250 paid to Upton Cafe', text: 'Tap to view details', time: '5' }) });
+  expect(ingestMock).toHaveBeenCalledWith('notification', app, '₹250 paid to Upton Cafe: Tap to view details', 5);
+  // big text wins over the truncated text; a title the body already repeats is not doubled
+  ingestMock.mockClear();
+  await handleNotification({ notification: JSON.stringify({ app, title: 'Asha', text: 'Asha sent you ₹5…', bigText: 'Asha sent you ₹500', time: '6' }) });
+  expect(ingestMock).toHaveBeenCalledWith('notification', app, 'Asha sent you ₹500', 6);
 });

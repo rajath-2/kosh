@@ -17,9 +17,13 @@ function parseNotification(notification: unknown): { app?: string; text?: string
   } else {
     return {};
   }
+  const str = (k: string) => (typeof obj[k] === 'string' && obj[k] ? (obj[k] as string).trim() : '');
+  // UPI apps often put the amount in the title ("₹250 paid to X") and only "Tap to view" in the text; the expanded
+  // (big) text, when present, is the full body that text truncates.
+  const title = str('title'), body = str('bigText') || str('text');
   return {
     app: typeof obj.app === 'string' ? obj.app : undefined,
-    text: typeof obj.text === 'string' ? obj.text : undefined,
+    text: (title && !body.includes(title) ? [title, body].filter(Boolean).join(': ') : body) || undefined,
     time: typeof obj.time === 'string' || typeof obj.time === 'number' ? Number(obj.time) : undefined,
   };
 }
@@ -36,7 +40,7 @@ export async function handleNotification(data: unknown): Promise<void> {
   const packageName = parsed.app;
   if (!packageName || !ALLOWED_NOTIFICATION_PACKAGES.includes(packageName)) return;
   const text = parsed.text ?? '';
-  if (!text || isNoise(text)) return;
+  if (!text || isNotificationNoise(text)) return;
   try { await captureService.ingest('notification', packageName, text, parsed.time ?? Date.now()); }
   catch (e) { console.error('notification ingest failed', e); } // log and return: rethrowing leaves the native headless task unfinished (wake lock held)
 }
@@ -55,6 +59,16 @@ export function isNoise(text: string): boolean {
   // Ads (e.g. a UPI app's loan offer) can carry "credited"/"₹" too; real txn alerts never say these, so they are noise outright.
   const AD = /\b(pre-?approved|apply|eligible|up ?to|instant(ly)? (loan|credit|cash)|get (a |an |your )?(personal |instant )?loan|loan (offer|of|up))\b/i;
   return OTP.test(text) || NO_AMOUNT || NOT_DONE.test(text) || AD.test(text) || (!MONEY_MOVED.test(text) && (PROMO.test(text) || BILL_DUE.test(text)));
+}
+
+/**
+ * Notifications are mostly ads, so unlike bank SMS they must positively look like money that moved: a money verb and
+ * no reward/scratch-card wording (UPI-app rewards; real cashback still arrives as a bank credit).
+ */
+const MOVED_NOTIF = /\b(successful(ly)?|paid you|sent you)\b/i;
+const REWARD = /\b(rewards?|scratch(ed)? ?card|you('ve| have)? won|win|earn(ed)?|claim|unlock(ed)?|recharge now|pay now|try|invite|refer\w*)\b/i;
+export function isNotificationNoise(text: string): boolean {
+  return isNoise(text) || !(MONEY_MOVED.test(text) || MOVED_NOTIF.test(text)) || REWARD.test(text);
 }
 
 // v5 API — plan's hasPermission/openSettings don't exist

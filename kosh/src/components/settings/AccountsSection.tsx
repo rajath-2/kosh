@@ -5,7 +5,7 @@ import { fonts, typography } from '@/theme/tokens';
 import { formatINR } from '@/format/currency';
 import { useOwnAccounts } from '@/hooks/useOwnAccounts';
 import { useDatabase } from '@/db/provider';
-import { createOwnAccount, deleteOwnAccount, setOpeningBalance } from '@/accounts/OwnAccountService';
+import { createOwnAccount, deleteOwnAccount, setCurrentBalance } from '@/accounts/OwnAccountService';
 import { recomputeAll } from '@/accounts/BalanceService';
 import { BANKS } from '@/onboarding/banks';
 import { NameEditor, Section, styles } from './common';
@@ -41,18 +41,18 @@ export function AccountsSection() {
     <Section title="OWN ACCOUNTS">
       {accounts.length === 0 && <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>No accounts yet</Text>}
       {accounts.map(a => editing === a.id ? (
-        <NameEditor key={a.id} initial={a.openingBalance != null ? String(a.openingBalance / 100) : ''} label="Opening balance ₹" action="Save" onCancel={() => setEditing(null)}
+        <NameEditor key={a.id} initial={a.currentBalance != null ? String(a.currentBalance / 100) : ''} label="Current balance ₹" action="Save" onCancel={() => setEditing(null)}
           onSubmit={async v => {
             const n = parseFloat(v);
             if (!Number.isFinite(n)) throw new Error('Enter a number');
-            await setOpeningBalance(a.id, Math.round(n * 100), db); setEditing(null);
+            await setCurrentBalance(a.id, Math.round(n * 100), db); setEditing(null);
           }} />
       ) : (
         <View key={a.id} style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
           <Text style={[typography.bodyLg, styles.rowLabel, { color: c.onSurface }]}>{a.label}{a.accountTail ? ` ····${a.accountTail}` : ''}</Text>
           <Text style={[typography.labelMonetary, { color: c.onSurface, fontFamily: fonts.monetary }]}>{formatINR(a.currentBalance ?? 0)}</Text>
           <View style={styles.actions}>
-            <KoshButton compact tonal label="Opening balance" onPress={() => setEditing(a.id)} />
+            <KoshButton compact tonal label="Update balance" onPress={() => setEditing(a.id)} />
             <KoshButton compact tonal label="Delete" onPress={() => remove(a.id)} />
           </View>
         </View>
