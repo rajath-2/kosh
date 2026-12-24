@@ -3,7 +3,7 @@ import type { SystemKey } from '@/db/models/Category';
 
 export interface TotalsRow {
   categoryId: string; direction: string; amount: number; status: string;
-  billSplitId: string | null; occurredAt: Date;
+  billSplitId: string | null; occurredAt: Date; isRefund?: boolean | null;
 }
 export type SystemKeyById = Record<string, SystemKey | undefined>;
 
@@ -16,10 +16,16 @@ export function isSpend(row: TotalsRow, systemKeyById: SystemKeyById): boolean {
   return k !== 'internal_transfer' && k !== 'settlement';
 }
 
+/** What a row adds to spending: a spend counts up, a refund takes its amount back off, anything else is 0. */
+export function spendAmount(row: TotalsRow, systemKeyById: SystemKeyById): number {
+  if (row.isRefund && row.direction === 'credit') return -row.amount;
+  return isSpend(row, systemKeyById) ? row.amount : 0;
+}
+
 export const monthlySpend = (rows: TotalsRow[], month: string, systemKeyById: SystemKeyById): number =>
-  rows.filter(r => monthKey(r.occurredAt) === month && isSpend(r, systemKeyById)).reduce((s, r) => s + r.amount, 0);
+  rows.filter(r => monthKey(r.occurredAt) === month).reduce((s, r) => s + spendAmount(r, systemKeyById), 0);
 
 /** Per-category (budget) spend: needs_review rows don't count until categorized. */
 export const categorySpend = (rows: TotalsRow[], categoryId: string, month: string, systemKeyById: SystemKeyById): number =>
-  rows.filter(r => r.categoryId === categoryId && r.status === 'categorized' && monthKey(r.occurredAt) === month && isSpend(r, systemKeyById))
-    .reduce((s, r) => s + r.amount, 0);
+  rows.filter(r => r.categoryId === categoryId && r.status === 'categorized' && monthKey(r.occurredAt) === month)
+    .reduce((s, r) => s + spendAmount(r, systemKeyById), 0);

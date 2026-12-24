@@ -39,26 +39,33 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
 
 **Automatic capture**
 - Reads transaction alerts from bank SMS and from an allowlist of bank and UPI apps (GPay, PhonePe, Paytm, BHIM and the major bank apps).
-- Capture keeps working with the app closed: a notification listener plus an SMS foreground service and receiver.
-- One payment seen several times (UPI app, bank app and SMS) is merged into a single entry.
+- Capture keeps working with the app closed: a notification listener plus an SMS receiver. Any bank SMS Android held back is picked up the next time you open Kosh.
+- Import bank SMS already on your phone, up to a year back.
+- Bank not in the list? Add it as **Other** and pick its SMS sender from the ones on your phone.
+- Settings shows when Kosh last read an SMS and a notification, and Home warns if it has lost access.
+- One payment seen several times (UPI app, bank app and SMS) is merged into a single entry. If Kosh had to guess, **These were two payments** in the entry's menu splits them again.
 
 **Understands your money**
 - Built-in parsers for common bank SMS formats. Unfamiliar messages go to the on-device model or to you, and Kosh learns that message shape so the next one parses instantly.
-- Transfers between your own accounts are paired and excluded from spending. Money sent to contacts is tracked separately.
+- Transfers between your own accounts are paired and excluded from spending. Money sent to contacts gets its own category and counts as spending.
 - Categories come from your past choices, then the on-device model, then a one-tap notification when Kosh is unsure.
+- Refunds reduce what you spent in the original category instead of counting as income.
+- Fix any entry: amount, payee, date or account. Search and filter your history.
 
 **Plan and review**
 - Monthly budgets per category with overspend alerts.
 - Trends by month and category; tap a month to see how it compares, a month-end forecast that counts bills still due, where the money went, top places and the biggest spends. Trends also suggests budgets that trim your usual spending and spots repeat payments like rent and subscriptions.
+- Reminders the day before a monthly payment is usually due.
 - Account balances with an opening balance, and a donut that flips between monthly spend and total balance.
 
 **Split bills**
 - Photograph or pick a receipt; items, tax and total are read with on-device OCR.
-- Assign items per person (shared items split evenly). Only your share counts toward your budget, and the rest goes to an "owed to you" tracker.
+- Assign items per person (shared items split evenly). Only your share counts toward your budget, and the rest goes to an "owed to you" tracker. A split can be undone.
+- When someone who owes you sends money, Kosh offers to record it as a repayment. Track what you owe others too.
 
 **Yours to control**
 - App lock with device biometrics or passcode.
-- Password-encrypted backup and restore, including your category order.
+- Password-encrypted backup and restore, including your category order, plus a plain CSV export for spreadsheets.
 - Separate switches for SMS reading, notification reading and each on-device AI feature.
 - Themes: Material You (colours from your wallpaper, the default on Android 12+), Coffee, Ocean and Matcha, each in light and dark. The app can follow the system or stay light or dark.
 
@@ -66,10 +73,10 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
 
 Kosh is distributed outside the Play Store because it uses SMS and notification-access permissions that Play policy restricts.
 
-1. Download `app-release.apk` from the [latest release](https://github.com/rajath-2/kosh/releases/latest).
+1. Download `kosh-<version>-arm64.apk` from the [latest release](https://github.com/rajath-2/kosh/releases/latest).
 2. Optional: check it against the published checksum.
    ```bash
-   sha256sum -c app-release.apk.sha256
+   sha256sum -c kosh-<version>-arm64.apk.sha256
    ```
 3. Open the APK on your phone and allow installing from that source.
 4. On first launch, grant **Notification access**, **SMS** and the **battery optimization** exemption (so capture survives in the background), then add your bank account. Or restore a Kosh backup instead.
@@ -79,8 +86,8 @@ Kosh is distributed outside the Play Store because it uses SMS and notification-
 
 ## Privacy
 
-- **No network use** except the optional, user-started model download. No backend, account, ads or analytics.
-- **Only transactions are read:** bank SMS senders and an allowlist of bank and UPI apps. Personal SMS and messaging apps (WhatsApp, Telegram, email) are never read.
+- **Two uses of the network, both optional:** a check for a new version on GitHub once a month (you can turn it off in **Settings**) with the update download you start from it, and the on-device model download you start yourself. No backend, account, ads or analytics, and none of your data is sent.
+- **Only transactions are read:** bank SMS senders (known ones, plus any you pick) and an allowlist of bank and UPI apps. Personal SMS and messaging apps (WhatsApp, Telegram, email) are never read.
 - **Minimal storage:** account and card numbers and balances are removed from a message before it is stored. Only amount, counterparty, reference and time are kept.
 - **Encrypted backups:** exports use a password you choose (scrypt key derivation, XChaCha20-Poly1305). Without the password a backup cannot be opened, including by you.
 - On the phone, data is protected by Android's sandbox and device encryption. Android backup is disabled for the app (`allowBackup="false"`).
@@ -91,15 +98,16 @@ Kosh is distributed outside the Play Store because it uses SMS and notification-
 | Permission | Why |
 |---|---|
 | Notification access | Read bank/UPI app notifications to log transactions. |
-| `RECEIVE_SMS`, `READ_SMS` | Read bank SMS as a second capture channel. |
-| Battery optimization exemption | Keep the listener and SMS service alive in the background. |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | Keep the SMS listener running. |
+| `RECEIVE_SMS`, `READ_SMS` | Read bank SMS as they arrive, and import older ones when you ask. Only messages from known bank senders, or a sender you picked as your bank, are read. To help you pick, Kosh lists the names of business senders that text you about debits and credits, never their messages. |
+| Battery optimization exemption | Let Android start Kosh for a new payment while it is in the background. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | Run for a few seconds to record a new bank SMS. |
 | `RECEIVE_BOOT_COMPLETED` | Restart capture after a reboot. |
 | `WAKE_LOCK` | Stay awake briefly while processing a capture. |
-| `POST_NOTIFICATIONS` | Categorize prompts and overspend alerts. |
+| `POST_NOTIFICATIONS` | Categorize prompts, overspend alerts and bill reminders. |
 | Photos / camera picker | Choose a receipt for bill splitting. |
 | Biometric, `USE_FINGERPRINT` | App lock. |
-| `INTERNET` | Optional model download only. |
+| `INTERNET` | Update check and download, and the optional model download. |
+| `REQUEST_INSTALL_PACKAGES` | Open the installer for an update you downloaded in Kosh. |
 | `VIBRATE` | Haptics. |
 | `READ/WRITE_EXTERNAL_STORAGE` (max SDK 32) | Inherited from the Expo template; not used by Kosh. |
 

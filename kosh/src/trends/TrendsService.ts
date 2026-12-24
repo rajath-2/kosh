@@ -48,7 +48,7 @@ function forecastMonth<T extends TrendRow & { merchantRaw?: string }>(txns: T[],
   const pastRate = past.length ? past.reduce((s, m) => s + other(spendIn(m)), 0) / past.reduce((s, m) => s + daysIn(m), 0) : thisRate;
   const w = day / len;
   const rate = w * thisRate + (1 - w) * pastRate;
-  const spent = now.reduce((s, t) => s + t.amount, 0);
+  const spent = monthlySpend(txns, month, keys);
   const dueTotal = due.reduce((s, r) => s + r.amount, 0);
   return { forecast: spent + dueTotal + rate * (len - day), due: { total: dueTotal, items: due.map(r => ({ key: r.key, name: r.sample, amount: r.amount })) } };
 }
@@ -73,7 +73,7 @@ export function monthDetail<T extends TrendRow & { merchantRaw?: string }>(txns:
   const prev = shiftMonth(month, -1);
   const inMonth = txns.filter(t => monthKey(t.occurredAt) === month);
   const spends = inMonth.filter(t => isSpend(t, keys));
-  const total = spends.reduce((s, t) => s + t.amount, 0);
+  const total = monthlySpend(txns, month, keys); // refunds taken off
   const current = month === monthKey(now);
   const others = months.filter(m => m !== month && m !== monthKey(now)).map(m => monthlySpend(txns, m, keys)).filter(v => v > 0); // a partial month would drag the average down
   const days = current ? now.getDate() : daysIn(month);
@@ -91,7 +91,7 @@ export function monthDetail<T extends TrendRow & { merchantRaw?: string }>(txns:
     avg: others.length ? others.reduce((s, v) => s + v, 0) / others.length : null,
     perDay: total / days,
     forecast: f?.forecast ?? null, due: f?.due ?? null,
-    income: inMonth.filter(t => t.direction === 'credit' && keys[t.categoryId] !== 'internal_transfer' && keys[t.categoryId] !== 'settlement').reduce((s, t) => s + t.amount, 0),
+    income: inMonth.filter(t => t.direction === 'credit' && !t.isRefund && keys[t.categoryId] !== 'internal_transfer' && keys[t.categoryId] !== 'settlement').reduce((s, t) => s + t.amount, 0),
     count: spends.length, cats,
     uncategorized: spends.filter(t => t.status === 'needs_review').reduce((s, t) => s + t.amount, 0),
     biggest: [...spends].sort((a, b) => b.amount - a.amount).slice(0, top),

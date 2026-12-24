@@ -7,10 +7,13 @@ import { SplitBillFab } from '@/components/SplitBillFab';
 import { SpendDonut } from '@/components/SpendDonut';
 import { NeedsReviewBanner } from '@/components/NeedsReviewBanner';
 import { UpdateBanner } from '@/components/UpdateBanner';
+import { HomeNotices } from '@/components/HomeNotices';
+import { RepaymentCard } from '@/components/RepaymentCard';
 import { OwedCard } from '@/components/OwedCard';
 import { useOwnAccounts } from '@/hooks/useOwnAccounts';
 import { useMonthBalance } from '@/hooks/useMonthBalance';
 import { RecentActivity } from '@/components/RecentActivity';
+import { useFabsOnScroll } from '@/hooks/useFabsOnScroll';
 import { useMonthTotals } from '@/hooks/useMonthTotals';
 import { monthKey, shiftMonth } from '@/lib/month';
 import { useKoshTheme } from '@/theme/theme';
@@ -26,11 +29,12 @@ export default function HomeScreen() {
   const t = useMonthTotals();
   const accounts = useOwnAccounts();
   const pull = usePullToRefresh();
+  const fabs = useFabsOnScroll();
   const bal = useMonthBalance(accounts, t.month);
   const atCurrent = t.month >= monthKey(new Date()); // can't browse into the future
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <ScrollView contentContainerStyle={{ padding: spacing.containerPadding, gap: spacing.stackGapMd, paddingBottom: 96 }}
+      <ScrollView contentContainerStyle={{ padding: spacing.containerPadding, gap: spacing.stackGapMd, paddingBottom: 96 }} onScroll={fabs.onScroll} scrollEventThrottle={32}
         refreshControl={<RefreshControl {...pull} colors={[c.primary]} progressBackgroundColor={c.surfaceContainer} />}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Pressable accessibilityLabel="Previous month" onPress={() => t.setMonth(shiftMonth(t.month, -1))}>
@@ -45,14 +49,16 @@ export default function HomeScreen() {
           </Pressable>
         </View>
         <SpendDonut slices={t.slices} totalSpent={t.totalSpent} remaining={t.remaining} balance={bal?.balance} balancePeak={bal?.peak} />
+        <HomeNotices />
         <UpdateBanner />
         <NeedsReviewBanner count={t.needsReviewCount} />
+        <RepaymentCard />
         <OwedCard />
         <BudgetBars categories={t.categories} totals={t.budgetByCat} />
         <RecentActivity txns={t.recentActivity} categoryById={t.categoryById} />
       </ScrollView>
-      <SplitBillFab />
-      <ManualEntryFab />
+      {fabs.shown && <SplitBillFab />}
+      {fabs.shown && <ManualEntryFab />}
     </View>
   );
 }

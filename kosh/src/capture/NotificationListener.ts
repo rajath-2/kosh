@@ -4,7 +4,7 @@ import RNAndroidNotificationListener, {
 } from 'react-native-android-notification-listener';
 import { ALLOWED_NOTIFICATION_PACKAGES } from './allowlists';
 import { captureService } from './CaptureService';
-import { isNotificationCaptureOn } from './captureSettings';
+import { isNotificationCaptureOn, noteCapture } from './captureSettings';
 
 // v5 delivers { notification } where notification is a JSON string
 // ({ time, app, title, text, ... }). Some versions deliver an object — handle both.
@@ -39,6 +39,7 @@ export async function handleNotification(data: unknown): Promise<void> {
   const parsed = parseNotification(notification);
   const packageName = parsed.app;
   if (!packageName || !ALLOWED_NOTIFICATION_PACKAGES.includes(packageName)) return;
+  noteCapture('notification').catch(e => console.error('capture time save failed', e));
   const text = parsed.text ?? '';
   if (!text || isNotificationNoise(text)) return;
   try { await captureService.ingest('notification', packageName, text, parsed.time ?? Date.now()); }
@@ -49,7 +50,12 @@ export async function handleNotification(data: unknown): Promise<void> {
 // Promo/bill-due words don't make a real money movement noise ("UPI AutoPay … debited Rs 499"); OTPs always are.
 // A bare "Rs <n>" doesn't exempt: bill-due reminders and offers carry amounts too.
 const MONEY_MOVED = /\b(debit\w*|credited|deducted|charged|transferred|auto-?debit|withdrawn|spent|paid|sent|received)\b/i;
-export function isNoise(text: string): boolean {
+// Standard footers on real alerts; their words (OTP, apply) say nothing about the message.
+const FOOTER = /\b(never|do not|don'?t)\s+(ever\s+)?(share|disclose|reveal)\b[^.!\n]*|\b(t\s?&\s?cs?|terms(\s+(and|&)\s+conditions)?|conditions|charges)\s+apply\b/gi;
+// "failed" about an earlier payment whose money has already come back; "will be credited" has not.
+const CAME_BACK = /(?<!\bbe )\b(credited|refunded|reversed)\b/i;
+export function isNoise(original: string): boolean {
+  const text = original.replace(FOOTER, ' ');
   const OTP = /\b(otp|one[\s-]?time password)\b/i;
   const PROMO = /\b(offer|discount|cashback)\b|%/i;
   const BILL_DUE = /\b(due|autopay|statement)\b/i;
@@ -58,7 +64,7 @@ export function isNoise(text: string): boolean {
   const NOT_DONE = /\b(declined|failed)\b/i;
   // Ads (e.g. a UPI app's loan offer) can carry "credited"/"₹" too; real txn alerts never say these, so they are noise outright.
   const AD = /\b(pre-?approved|apply|eligible|up ?to|instant(ly)? (loan|credit|cash)|get (a |an |your )?(personal |instant )?loan|loan (offer|of|up))\b/i;
-  return OTP.test(text) || NO_AMOUNT || NOT_DONE.test(text) || AD.test(text) || (!MONEY_MOVED.test(text) && (PROMO.test(text) || BILL_DUE.test(text)));
+  return OTP.test(text) || NO_AMOUNT || (NOT_DONE.test(text) && !CAME_BACK.test(text)) || AD.test(text) || (!MONEY_MOVED.test(text) && (PROMO.test(text) || BILL_DUE.test(text)));
 }
 
 /**

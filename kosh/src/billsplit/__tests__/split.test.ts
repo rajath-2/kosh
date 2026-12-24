@@ -1,7 +1,8 @@
 import { makeTestDb } from '@/test/db';
 import {
-  buildItemsPrompt, checkTotals, toPaise, parseItemsResponse, saveBill,
+  buildItemsPrompt, checkTotals, parseItemsResponse, saveBill,
 } from '../BillSplitService';
+import { toPaise } from '@/format/currency';
 
 test('parses LLM items JSON (rupees in, integer paise out)', () => {
   const raw = 'Sure! {"items":[{"name":"Pizza","price":450,"quantity":1},{"name":"Coke","price":120.5,"quantity":2}],"tax":54,"tip":0,"total":745}';

@@ -9,7 +9,7 @@ import type Transaction from '@/db/models/Transaction';
 import type Category from '@/db/models/Category';
 import type Budget from '@/db/models/Budget';
 
-const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'note', 'merchant_raw'];
+const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'note', 'merchant_raw', 'is_refund'];
 
 /** Live transactions for the trailing 6 months, plus categories and budgets. */
 export function useTrends() {

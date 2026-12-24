@@ -9,7 +9,9 @@ import type Category from '@/db/models/Category';
 import type OwnAccount from '@/db/models/OwnAccount';
 import type BillSplit from '@/db/models/BillSplit';
 import type BillSplitParticipant from '@/db/models/BillSplitParticipant';
-import { apportion, computeSettlement, createSplit, findBillDebitCandidates, loadBillDebitCandidates, saveBill, loadBillItems, ME } from '../BillSplitService';
+import { apportion, computeSettlement, createSplit, findBillDebitCandidates, loadBillDebitCandidates, saveBill, loadBillItems, ME, splitOf, undoSplit } from '../BillSplitService';
+import { addReceivable, outstanding } from '@/receivables/ReceivableService';
+import { applyRepayment } from '@/receivables/RepaymentService';
 
 test('even split of an odd amount sums exactly', () => {
   expect(apportion(10001, [1, 1, 1])).toEqual([3334, 3334, 3333]);
@@ -39,7 +41,7 @@ test('candidates: same amount + account, within window, unreconciled, closest fi
   const row = (id: string, over: object = {}) => ({ id, amount: 76000, direction: 'debit', accountRef: 'a1', billSplitId: null, occurredAt: new Date(2026, 7, 3, 12, 0), ...over });
   const ids = findBillDebitCandidates([
     row('far'), row('near', { occurredAt: new Date(2026, 7, 3, 12, 1) }), row('done', { billSplitId: 'x' }),
-    row('other', { accountRef: 'a2' }), row('amt', { amount: 1 }), row('old', { occurredAt: new Date(2026, 7, 1) }),
+    row('other', { accountRef: 'a2' }), row('amt', { amount: 1 }), row('old', { occurredAt: new Date(2026, 6, 25) }),
   ], { billTotal: 76000, occurredAt: at, paidByAccountId: 'a1' });
   expect(ids).toEqual(['near', 'far']);
 });
@@ -63,7 +65,7 @@ async function setup(total = 76000) {
 test('createSplit: user share only counts; original excluded; credits linked; one batch', async () => {
   const { db, cats, food, acct, orig, bill, items } = await setup();
   const [pizza, coke] = items;
-  const cand = await loadBillDebitCandidates(bill.id, acct.id, db);
+  const cand = await loadBillDebitCandidates(bill.id, db);
   expect(cand.map(c => c.id)).toEqual([orig.id]);
   const { adjustmentId, shares } = await createSplit({
     billId: bill.id,
@@ -138,4 +140,33 @@ test('createSplit creates no receivable for a participant with a zero share', as
   }, db);
   const recs = await db.get<any>('receivables').query().fetch();
   expect(recs.map((x: any) => x.personName)).toEqual(['Ramesh']);
+});
+
+test('undoSplit removes everything the split made and counts the payment in full again', async () => {
+  const { db, cats, food, acct, orig, bill, items } = await setup();
+  const keys = Object.fromEntries(cats.map(c => [c.id, c.systemKey]));
+  const spend = async () => monthlySpend(await db.get<Transaction>('transactions').query().fetch(), monthKey(new Date()), keys);
+  const other = await addReceivable({ personName: 'Ramesh', amount: 5000 }, db); // not from the bill
+  await createSplit({
+    billId: bill.id, people: [{ key: ME, name: 'Me', contactId: null }, { key: 'r', name: 'Ramesh', contactId: null }],
+    assignments: { [items[0]!.id]: [ME, 'r'], [items[1]!.id]: ['r'] },
+    paidBy: { type: 'own_account', accountId: acct.id }, categoryId: food.id, originalDebitId: orig.id,
+  }, db);
+  expect(await spend()).toBe(31667);
+  const pay = await db.write(() => db.get<Transaction>('transactions').create(t => {
+    Object.assign(t, { rawCaptureText: 'x', captureChannel: 'sms', sourcePackage: 'p', amount: 49333, direction: 'credit', merchantRaw: 'Ramesh', categoryId: food.id, status: 'categorized', occurredAt: new Date() });
+  }));
+  await applyRepayment(pay.id, 'ramesh', db); // covers the bill and the other entry
+  expect(outstanding(other)).toBe(0);
+  const adjustment = (await db.get<Transaction>('transactions').query(Q.where('source_package', 'bill_split'), Q.where('direction', 'debit')).fetch())[0]!;
+  expect((await splitOf(adjustment, db))?.id).toBe(bill.id);
+  expect((await splitOf(orig, db))?.id).toBe(bill.id);
+  await undoSplit(bill.id, db);
+  expect(await spend()).toBe(76000);
+  expect(orig.billSplitId).toBeNull();
+  expect(outstanding(other)).toBe(5000);
+  expect([pay.repayment, keys[pay.categoryId]]).toEqual(['', 'money_received']);
+  for (const t of ['bill_splits', 'bill_split_items', 'bill_split_participants', 'bill_split_item_assignments']) expect(await db.get(t).query().fetchCount()).toBe(0);
+  expect(await db.get('receivables').query().fetchCount()).toBe(1);
+  expect(await db.get('transactions').query().fetchCount()).toBe(2);
 });

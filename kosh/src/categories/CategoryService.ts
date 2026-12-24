@@ -19,6 +19,11 @@ export async function addCategory(name: string, db: Database = defaultDatabase):
   return db.write(() => db.get<Category>('categories').create(c => { c.name = name.trim(); c.systemKey = null; }));
 }
 
+export async function setCategoryIcon(id: string, icon: string, db: Database = defaultDatabase): Promise<void> {
+  const cat = await db.get<Category>('categories').find(id);
+  await db.write(() => cat.update(c => { c.icon = icon; }));
+}
+
 /** Name only; system_key untouched. System categories are protected. */
 export async function renameCategory(id: string, name: string, db: Database = defaultDatabase): Promise<void> {
   const cat = await db.get<Category>('categories').find(id);

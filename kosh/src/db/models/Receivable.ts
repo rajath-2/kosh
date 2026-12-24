@@ -13,6 +13,7 @@ export default class Receivable extends Model {
   @field('amount') amount!: number; // paise
   @field('amount_repaid') amountRepaid!: number; // paise
   @field('note') note!: string | null;
+  @field('i_owe') iOwe!: boolean | null;
   @field('source') source!: 'manual' | 'bill_split';
   @field('bill_split_id') billSplitId!: string | null;
   @readonly @date('created_at') createdAt!: Date;

@@ -111,6 +111,11 @@ const mix = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => {
   return v.toString(16).padStart(2, '0');
 }).join('');
 
+const materialCharts = {
+  light: { chart1: '#257de0', chart2: '#f47230', chart3: '#00b894', chart4: '#f2a600', chart5: '#ee7fac' },
+  dark: { chart1: '#338ced', chart2: '#e76624', chart3: '#00a888', chart4: '#d28e05', chart5: '#e24d8b' },
+};
+
 export function fromTones(tones: Tones): { light: Palette; dark: Palette } {
   const t = (p: keyof Tones, step: number) => tones[p][STEP.indexOf(step)];
   const roles = (p: keyof Tones, dark: boolean) => dark
@@ -139,8 +144,8 @@ export function fromTones(tones: Tones): { light: Palette; dark: Palette } {
       surfaceContainerHigh: surfaces.high, surfaceContainerHighest: surfaces.highest,
       inverseSurface: dark ? n(100) : n(800), inverseOnSurface: dark ? n(800) : n(50), inversePrimary: dark ? t('accent1', 600) : t('accent1', 200),
       credit: base.credit, warning: base.warning,
-      chart1: primary, chart2: dark ? t('accent3', 300) : t('accent3', 500), chart3: dark ? t('accent2', 300) : t('accent2', 500),
-      chart4: dark ? t('accent1', 400) : t('accent1', 300), chart5: dark ? t('accent3', 100) : t('accent3', 700),
+      // Fixed hues: a wallpaper's accents can all be one tint, which made Trends' lines and the donut impossible to tell apart.
+      ...(dark ? materialCharts.dark : materialCharts.light),
       chartOther: dark ? v(500) : v(300),
     };
   };

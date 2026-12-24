@@ -8,6 +8,7 @@ export default class OwnAccount extends Model {
   @field('upi_vpa') upiVpa!: string | null;
   @field('type') type!: 'bank' | 'wallet';
   @field('opening_balance') openingBalance!: number | null;
+  @date('opening_at') openingAt!: Date | null;
   @field('current_balance') currentBalance!: number | null;
   @date('balance_updated_at') balanceUpdatedAt!: Date | null;
   @field('linked_source_notification_package') linkedSourceNotificationPackage!: string | null;

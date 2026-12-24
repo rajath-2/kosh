@@ -4,6 +4,10 @@ import type Transaction from '@/db/models/Transaction';
 import type Category from '@/db/models/Category';
 import { recomputeForAccounts } from '@/accounts/BalanceService';
 import { cancelFallback } from '@/notifications/FallbackNotifier';
+import { checkOverspend } from '@/budgets/OverspendNotifier';
+import { undoRepayment } from '@/receivables/RepaymentService';
+import { exactEntriesOf } from '@/capture/captureEntry';
+import { rememberDeleted } from '@/capture/deletedCaptures';
 
 /** Your own note on a transaction ("coffee powder"); blank clears it. Any row can carry one, locked or not. */
 export async function setNote(id: string, note: string, db: Database = defaultDatabase): Promise<void> {
@@ -17,7 +21,51 @@ export async function setMerchantName(id: string, name: string, db: Database = d
   await db.write(async () => { await txn.update(t => { t.merchantRaw = name.trim(); }); });
 }
 
-export const BILL_SPLIT_DELETE_REFUSAL = "This entry belongs to a bill split and can't be deleted on its own.";
+export const BILL_SPLIT_DELETE_REFUSAL = "This entry belongs to a bill split and can't be deleted on its own. Undo the split instead.";
+
+export interface TransactionEdit { amount: number; merchantRaw: string; occurredAt: Date; accountRef: string | null }
+
+/** Why this row can't be edited, or null when it can. Its amount and account are tied to another entry. */
+export function editRefusal(t: Transaction): string | null {
+  if (t.billSplitId || t.sourcePackage === 'bill_split') return 'This entry belongs to a bill split. Undo the split to change it.';
+  if (t.linkedTransactionId) return 'This entry is paired with your other account. Choose "Not a transfer" first to change it.';
+  if (t.repayment) return 'This entry is recorded as a repayment. Undo the repayment first to change it.';
+  return null;
+}
+
+/**
+ * Corrects what a capture or manual entry got wrong. Throws with a message for the user when it can't be saved.
+ * `onAccepted` runs once the edit passed its checks: storing it then redraws every list, over a second on a phone.
+ */
+export async function editTransaction(id: string, e: TransactionEdit, db: Database = defaultDatabase, onAccepted?: () => void): Promise<void> {
+  if (!Number.isSafeInteger(e.amount) || e.amount <= 0) throw new Error('Enter an amount greater than zero.');
+  if (e.occurredAt.getTime() > Date.now()) throw new Error("The date can't be in the future.");
+  let before: string | null = null;
+  await db.write(async () => {
+    const txn = await db.get<Transaction>('transactions').find(id);
+    const refusal = editRefusal(txn);
+    if (refusal) throw new Error(refusal);
+    before = txn.accountRef;
+    onAccepted?.();
+    await txn.update(t => {
+      t.amount = e.amount; t.merchantRaw = e.merchantRaw.trim(); t.occurredAt = e.occurredAt;
+      t.accountRef = e.accountRef; t.accountRefType = e.accountRef ? 'own_account' : null;
+    });
+  });
+  try { await recomputeForAccounts([before, e.accountRef], db); } catch (err) { console.error('balance recompute failed', err); }
+  await checkOverspend(id, db);
+}
+
+/** Files received money as a refund: it lowers what you spent in that category instead of counting as income. */
+export async function markRefund(id: string, categoryId: string, db: Database = defaultDatabase): Promise<void> {
+  await db.write(async () => {
+    const txn = await db.get<Transaction>('transactions').find(id);
+    const category = await db.get<Category>('categories').find(categoryId);
+    if (txn.direction !== 'credit' || category.systemKey || editRefusal(txn)) throw new Error("This entry can't be marked as a refund.");
+    await txn.update(t => { t.categoryId = categoryId; t.status = 'categorized'; t.isRefund = true; });
+  });
+  try { await cancelFallback(id); } catch (e) { console.error('fallback cancel failed', e); }
+}
 
 /**
  * Deletes one transaction. Returns null on success, or a user-facing refusal message.
@@ -31,8 +79,11 @@ export async function deleteTransaction(id: string, db: Database = defaultDataba
   const uncategorizedId = cats.find(c => c.systemKey === 'uncategorized')?.id;
   const receivedId = cats.find(c => c.systemKey === 'money_received')?.id;
   let accounts: (string | null)[] = [];
+  let captures: string[] = [];
+  if ((await txns.find(id)).repayment) await undoRepayment(id, db); // they owe it again
   const refusal = await db.write(async () => {
     const txn = await txns.find(id);
+    captures = exactEntriesOf(txn);
     const others = await txns.query(Q.where('linked_transaction_id', id)).fetch();
     if (txn.linkedTransactionId && !others.some(o => o.id === txn.linkedTransactionId)) {
       const other = await txns.find(txn.linkedTransactionId).catch(() => null);
@@ -54,6 +105,7 @@ export async function deleteTransaction(id: string, db: Database = defaultDataba
     return null;
   });
   if (refusal) return refusal;
+  try { await rememberDeleted(captures); } catch (e) { console.error('remembering deleted capture failed', e); }
   try { await cancelFallback(id); } catch (e) { console.error('fallback cancel failed', e); }
   // The row is gone; a stale balance self-heals on the next recompute, so never report failure.
   try { await recomputeForAccounts(accounts, db); } catch (e) { console.error('balance recompute failed', e); }

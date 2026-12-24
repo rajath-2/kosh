@@ -29,7 +29,7 @@ export function TransferRow({ item, accountLabels, contactLabels }: Props) {
         !person && { borderStyle: 'dashed', borderColor: c.outline },
       ]}
     >
-      {person && <View style={[styles.bar, { backgroundColor: sent ? c.chart4 : c.credit }]} />}
+      {person && <View style={[styles.bar, { backgroundColor: sent ? c.secondary : c.credit }]} />}
       <View style={[styles.icon, { backgroundColor: c.secondaryContainer }]}>
         <MaterialIcons name={sent ? 'send' : received ? 'call-received' : 'swap-horiz'} size={24} color={c.onSecondaryContainer} />
       </View>

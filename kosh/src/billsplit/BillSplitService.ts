@@ -11,6 +11,7 @@ import { systemCategoryId } from '@/transfers/TransferService';
 import { checkOverspend } from '@/budgets/OverspendNotifier';
 import { cancelFallback } from '@/notifications/FallbackNotifier';
 import { firstJsonObject } from '@/llm/prompt';
+import { toPaise } from '@/format/currency';
 
 // price is the LINE TOTAL in paise (amount printed on the receipt line); quantity is informational only.
 export interface BillItem { name: string; price: number; quantity: number; }
@@ -29,12 +30,6 @@ export function buildItemsPrompt(ocrText: string): string {
     '',
     `Receipt: "${ocrText.slice(0, MAX_OCR)}"`,
   ].join('\n');
-}
-
-// Rupees (number or text like "1,250.50", "₹450", "Rs. 45") -> integer paise; NaN if unusable.
-export function toPaise(v: unknown): number {
-  const n = typeof v === 'string' ? parseFloat(v.replace(/,|₹|rs\.?|inr|\s/gi, '')) : v;
-  return typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) : NaN;
 }
 
 // Null for anything that isn't a usable bill. Invalid rows are dropped; none left -> null.
@@ -188,28 +183,28 @@ export function computeSettlement(args: {
   return { shares, unassigned, total: shares.reduce((a, s) => a + s.total, 0) };
 }
 
-export const BILL_MATCH_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const BILL_MATCH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // bills are often split days later; the user confirms the match
 type DebitRow = { id: string; amount: number; direction: string; accountRef: string | null; billSplitId: string | null; occurredAt: Date };
 
 // Possible original captures of the full bill, closest in time first. The USER picks one (never auto-reconciled).
 export function findBillDebitCandidates(
-  rows: DebitRow[], args: { billTotal: number; occurredAt: Date; paidByAccountId: string; windowMs?: number },
+  rows: DebitRow[], args: { billTotal: number; occurredAt: Date; paidByAccountId?: string; windowMs?: number },
 ): string[] {
   const dist = (t: DebitRow) => Math.abs(t.occurredAt.getTime() - args.occurredAt.getTime());
   return rows
-    .filter(t => t.direction === 'debit' && t.amount === args.billTotal && t.accountRef === args.paidByAccountId
+    .filter(t => t.direction === 'debit' && t.amount === args.billTotal && (!args.paidByAccountId || t.accountRef === args.paidByAccountId)
       && !t.billSplitId && dist(t) <= (args.windowMs ?? BILL_MATCH_WINDOW_MS))
     .sort((a, b) => dist(a) - dist(b)).map(t => t.id);
 }
 
-export async function loadBillDebitCandidates(billId: string, accountId: string, db: Database = database): Promise<Transaction[]> {
+export async function loadBillDebitCandidates(billId: string, db: Database = database): Promise<Transaction[]> {
   const bill = await db.get<BillSplit>('bill_splits').find(billId);
   const w = BILL_MATCH_WINDOW_MS, at = bill.occurredAt.getTime();
   const rows = await db.get<Transaction>('transactions').query(
-    Q.where('direction', 'debit'), Q.where('amount', bill.totalAmount), Q.where('account_ref', accountId),
+    Q.where('direction', 'debit'), Q.where('amount', bill.totalAmount), Q.where('linked_transaction_id', null), Q.where('source_package', Q.notEq('bill_split')),
     Q.where('bill_split_id', null), Q.where('occurred_at', Q.between(at - w, at + w)),
   ).fetch();
-  const order = findBillDebitCandidates(rows, { billTotal: bill.totalAmount, occurredAt: bill.occurredAt, paidByAccountId: accountId });
+  const order = findBillDebitCandidates(rows, { billTotal: bill.totalAmount, occurredAt: bill.occurredAt });
   return order.map(id => rows.find(r => r.id === id)!);
 }
 
@@ -240,7 +235,8 @@ export async function createSplit(input: CreateSplitInput, db: Database = databa
     const items = await loadBillItems(input.billId, db);
     const txns = db.get<Transaction>('transactions');
     const orig = input.originalDebitId ? await txns.find(input.originalDebitId) : null;
-    if (orig && (orig.billSplitId || orig.direction !== 'debit' || input.paidBy.type !== 'own_account' || orig.accountRef !== input.paidBy.accountId)) {
+    const payer = input.paidBy.type === 'own_account' ? input.paidBy.accountId : null;
+    if (orig && (orig.billSplitId || orig.direction !== 'debit' || (orig.accountRef ?? null) !== payer)) {
       throw new Error('original debit is not reconcilable');
     }
     // D = what was actually charged; shares sum exactly to it so the excluded original is fully replaced.
@@ -250,10 +246,11 @@ export async function createSplit(input: CreateSplitInput, db: Database = databa
     });
     if (s.unassigned.length) throw new Error('unassigned items');
     shares = s.shares;
+    const occurredAt = orig?.occurredAt ?? bill.occurredAt; // the day it was paid, not the day it was split
     const settlementCat = await systemCategoryId('settlement', db);
     const mk = (t: Transaction, over: Partial<Transaction>) => Object.assign(t, {
-      rawCaptureText: 'Bill split', captureChannel: 'manual_entry', sourcePackage: 'bill_split', confidence: 1,
-      status: 'categorized', accountRef: null, accountRefType: null, occurredAt: bill.occurredAt, billSplitId: null,
+      rawCaptureText: splitText(bill.id), captureChannel: 'manual_entry', sourcePackage: 'bill_split', confidence: 1,
+      status: 'categorized', accountRef: null, accountRefType: null, occurredAt, billSplitId: null,
     }, over);
     const mine = shares.find(x => x.key === ME)!;
     const adjustment = txns.prepareCreate(t => mk(t, {
@@ -285,7 +282,8 @@ export async function createSplit(input: CreateSplitInput, db: Database = databa
     }
     prepared.push(bill.prepareUpdate(b => {
       b.paidByType = input.paidBy.type === 'me' ? 'me' : 'own_account';
-      b.paidBy = input.paidBy.type === 'me' ? null : input.paidBy.accountId;
+      b.paidBy = payer;
+      b.occurredAt = occurredAt;
     }));
     if (orig) {
       // Reconciled: it keeps its category but no longer needs review (it's excluded from totals via bill_split_id).
@@ -298,6 +296,51 @@ export async function createSplit(input: CreateSplitInput, db: Database = databa
   }
   if (shares.find(x => x.key === ME)!.total > 0) await checkOverspend(adjustmentId, db); // never throws; 0-share adjustment is only a link target
   return { adjustmentId, shares };
+}
+
+// Entries a split creates carry the bill's id in their text, so undoing it finds exactly those. Splits made before that
+// are recognised by having the bill's own timestamp.
+const LEGACY_TEXT = 'Bill split';
+const splitText = (billId: string) => `${LEGACY_TEXT} ${billId}`;
+const madeBy = (bill: BillSplit) => (t: Transaction) => t.rawCaptureText === splitText(bill.id)
+  || (t.rawCaptureText === LEGACY_TEXT && t.occurredAt.getTime() === bill.occurredAt.getTime());
+
+/** The split this transaction belongs to: the payment it replaced or one of the entries it created. */
+export async function splitOf(txn: Transaction, db: Database = database): Promise<BillSplit | null> {
+  const bills = await db.get<BillSplit>('bill_splits').query().fetch();
+  return bills.find(b => (txn.sourcePackage === 'bill_split' ? madeBy(b)(txn) : b.id === txn.billSplitId)) ?? null;
+}
+
+/**
+ * Removes a bill and everything its split created (your share, settlements, what people owe). The original payment counts in
+ * full again, and money already matched as a repayment for it goes back to Money Received.
+ */
+export async function undoSplit(billId: string, db: Database = database): Promise<void> {
+  const receivedId = await systemCategoryId('money_received', db);
+  const uncategorizedId = await systemCategoryId('uncategorized', db);
+  await db.write(async () => {
+    const txns = db.get<Transaction>('transactions');
+    const bill = await db.get<BillSplit>('bill_splits').find(billId);
+    const of = (table: string) => db.get(table).query(Q.where('bill_split_id', billId)).fetch();
+    const [items, people, owed, originals, synthetic, repaid] = await Promise.all([
+      of('bill_split_items'), of('bill_split_participants'), of('receivables'),
+      txns.query(Q.where('bill_split_id', billId)).fetch(), txns.query(Q.where('source_package', 'bill_split')).fetch(),
+      txns.query(Q.where('repayment', Q.notEq(null))).fetch(),
+    ]);
+    const shares = await db.get('bill_split_item_assignments').query(Q.where('item_id', Q.oneOf(items.map(i => i.id)))).fetch();
+    const gone = new Set(owed.map(r => r.id));
+    const others = await db.get<Receivable>('receivables').query().fetch();
+    const freed = repaid.filter(t => t.repayment && (JSON.parse(t.repayment) as { id: string }[]).some(p => gone.has(p.id)));
+    // One repayment can cover this bill and another entry; the other entry is owed again too.
+    const back = new Map<string, number>();
+    for (const t of freed) for (const p of JSON.parse(t.repayment!) as { id: string; amount: number }[]) if (!gone.has(p.id)) back.set(p.id, (back.get(p.id) ?? 0) + p.amount);
+    await db.batch(
+      ...originals.map(t => t.prepareUpdate(x => { x.billSplitId = null; if (x.categoryId === uncategorizedId) x.status = 'needs_review'; })),
+      ...freed.map(t => t.prepareUpdate(x => { x.categoryId = receivedId; x.repayment = ''; })),
+      ...others.filter(r => back.has(r.id)).map(r => r.prepareUpdate(x => { x.amountRepaid = Math.max(0, x.amountRepaid - back.get(r.id)!); x.settledAt = null; })),
+      ...[...items, ...people, ...shares, ...owed, ...synthetic.filter(madeBy(bill)), bill].map(r => r.prepareDestroyPermanently()),
+    );
+  });
 }
 
 /** Done must stay blocked while the debit-candidate query is in flight, or the original debit is never reconciled (double count). */

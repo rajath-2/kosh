@@ -2,6 +2,7 @@ package com.kosh.budget
 
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -17,6 +18,9 @@ class MainActivity : ReactActivity() {
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
     super.onCreate(null)
+    // Keep balances out of the recent-apps preview. Before Android 13 that also blocks screenshots.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
+    else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
   }
 
   /**

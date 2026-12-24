@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -7,14 +7,13 @@ import { useReceivables } from '@/hooks/useReceivables';
 import {
   deleteReceivable, markSettled, outstanding, personKeyOf, recordRepayment, reopen, summarizeByPerson, totalOutstanding, updateAmount, writtenOff,
 } from '@/receivables/ReceivableService';
-import { toPaise } from '@/billsplit/BillSplitService';
 import type Receivable from '@/db/models/Receivable';
 import { AddOwedSheet } from '@/components/AddOwedSheet';
 import { BlurSheet } from '@/components/BlurSheet';
 import { KoshButton } from '@/components/KoshButton';
 import { KoshCard } from '@/components/KoshCard';
 import { KoshInput } from '@/components/KoshInput';
-import { formatINR } from '@/format/currency';
+import { formatINR, toPaise } from '@/format/currency';
 import { hapticLight } from '@/lib/haptics';
 import { useKoshTheme } from '@/theme/theme';
 import { fonts, spacing, typography } from '@/theme/tokens';
@@ -32,10 +31,15 @@ export default function OwedScreen() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const people = summarizeByPerson(rows);
+  const sides = [
+    { iOwe: false, title: 'OWED TO YOU', none: 'Nobody owes you anything right now.' },
+    { iOwe: true, title: 'YOU OWE', none: '' },
+  ].map(s => {
+    const own = rows.filter(r => !!r.iOwe === s.iOwe);
+    const keyOf = personKeyOf(own);
+    return { ...s, total: totalOutstanding(own), people: summarizeByPerson(own), entriesOf: (key: string) => own.filter(r => !r.settledAt && keyOf(r) === key) };
+  });
   const settled = rows.filter(r => !!r.settledAt);
-  const keyOf = personKeyOf(rows);
-  const entriesOf = (key: string) => rows.filter(r => !r.settledAt && keyOf(r) === key);
 
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -46,7 +50,7 @@ export default function OwedScreen() {
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: () => act(() => deleteReceivable(r.id, db)) },
   ]);
-  const confirmWriteOff = (r: Receivable) => Alert.alert('Write off?', `${r.personName} won't owe the remaining ${formatINR(outstanding(r))}.`, [
+  const confirmWriteOff = (r: Receivable) => Alert.alert('Write off?', r.iOwe ? `You won't owe ${r.personName} the remaining ${formatINR(outstanding(r))}.` : `${r.personName} won't owe the remaining ${formatINR(outstanding(r))}.`, [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Write off', style: 'destructive', onPress: () => act(() => markSettled(r.id, db)) },
   ]);
@@ -95,17 +99,18 @@ export default function OwedScreen() {
       <ScrollView contentContainerStyle={{ padding: spacing.containerPadding, gap: spacing.stackGapMd, paddingBottom: 96 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.stackGapSm }}>
           <Pressable accessibilityLabel="Back" onPress={() => router.back()}><MaterialIcons name="arrow-back" size={28} color={c.onSurface} /></Pressable>
-          <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>Owed to me</Text>
+          <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>Money owed</Text>
         </View>
+        {sides.filter(s => !s.iOwe || s.people.length > 0).map(s => <Fragment key={s.title}>
         <KoshCard>
-          <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>TOTAL OUTSTANDING</Text>
-          <Text style={[typography.headlineMdMobile, { color: c.onSurface, fontFamily: fonts.monetary }]}>{formatINR(totalOutstanding(rows))}</Text>
+          <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>{s.title}</Text>
+          <Text style={[typography.headlineMdMobile, { color: c.onSurface, fontFamily: fonts.monetary }]}>{formatINR(s.total)}</Text>
         </KoshCard>
-        {people.length === 0 && <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>Nobody owes you anything right now.</Text>}
-        {people.map(p => (
-          <KoshCard key={p.personKey}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === p.personKey }}
-              onPress={() => setExpanded(expanded === p.personKey ? null : p.personKey)}
+        {s.people.length === 0 && <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>{s.none}</Text>}
+        {s.people.map(p => { const id = `${s.iOwe}-${p.personKey}`; return (
+          <KoshCard key={id}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === id }}
+              onPress={() => setExpanded(expanded === id ? null : id)}
               style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
                 <Text style={[typography.bodyLgSemibold, { color: c.onSurface }]}>{p.name}</Text>
@@ -113,14 +118,15 @@ export default function OwedScreen() {
               </View>
               {money(p.outstanding, c.onSurface)}
             </Pressable>
-            {expanded === p.personKey && entriesOf(p.personKey).map(r => entry(r, false))}
+            {expanded === id && s.entriesOf(p.personKey).map(r => entry(r, false))}
           </KoshCard>
-        ))}
+        ); })}
+        </Fragment>)}
         {settled.length > 0 && (
           <>
             {link(`${showSettled ? 'Hide' : 'Show'} settled (${settled.length})`, () => setShowSettled(!showSettled), c.onSurfaceVariant)}
             {showSettled && <KoshCard>{settled.map(r => (
-              <View key={r.id}><Text style={[typography.bodyLgSemibold, { color: c.onSurface }]}>{r.personName}</Text>{entry(r, true)}</View>
+              <View key={r.id}><Text style={[typography.bodyLgSemibold, { color: c.onSurface }]}>{r.personName}{r.iOwe ? ' (you owed)' : ''}</Text>{entry(r, true)}</View>
             ))}</KoshCard>}
           </>
         )}

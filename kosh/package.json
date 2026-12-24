@@ -12,6 +12,7 @@
     "@noble/hashes": "^1.8.0",
     "@nozbe/watermelondb": "^0.28.0",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/datetimepicker": "9.1.0",
     "@react-native-ml-kit/text-recognition": "^2.0.0",
     "expo": "~57.0.10",
     "expo-blur": "~57.0.3",

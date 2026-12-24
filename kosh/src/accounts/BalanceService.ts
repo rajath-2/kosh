@@ -22,6 +22,15 @@ export function computeBalance(txns: { direction: 'debit' | 'credit'; amount: nu
   return txns.reduce((sum, t) => sum + (t.direction === 'credit' ? t.amount : -t.amount), opening);
 }
 
+/**
+ * What the account held before its first row. The user gives the opening balance as it stands on the day the account is
+ * added; once older SMS are imported (openingAt set), rows from before that day are already inside it.
+ */
+export function startingBalance(acc: { openingBalance: number | null; openingAt: Date | null }, rows: { direction: 'debit' | 'credit'; amount: number; occurredAt: Date }[]): number {
+  const from = acc.openingAt?.getTime();
+  return (acc.openingBalance ?? 0) - (from ? computeBalance(rows.filter(r => r.occurredAt.getTime() < from)) : 0);
+}
+
 // Self-healing: recompute from the ledger, never incremental. Takes ACCOUNT ids (rows' account_ref).
 // Excluded-from-spend rows (internal_transfer, settlement) still count: the money really moved.
 export async function recomputeForAccounts(accountIds: (string | null | undefined)[], db: Database = defaultDatabase): Promise<void> {
@@ -34,7 +43,7 @@ export async function recomputeForAccounts(accountIds: (string | null | undefine
       const rows = await txns.query(Q.where('account_ref', id), Q.where('account_ref_type', 'own_account')).fetch();
       const acc = await accounts.find(id);
       await acc.update(a => {
-        a.currentBalance = computeBalance(rows, a.openingBalance ?? 0);
+        a.currentBalance = computeBalance(rows, startingBalance(a, rows));
         a.balanceUpdatedAt = new Date();
       });
     }

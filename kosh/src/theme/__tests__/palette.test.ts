@@ -63,7 +63,7 @@ const lab = (hex: string) => {
   const [x, y, z] = [(r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, r * 0.2126 + g * 0.7152 + b * 0.0722, (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883].map(f);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 };
-test.each(Object.entries(themes).flatMap(([n, t]) => [[`${n} light`, t.light], [`${n} dark`, t.dark]] as const))('%s chart colours are distinct', (_n, p) => {
+test.each(Object.entries({ ...themes, material }).flatMap(([n, t]) => [[`${n} light`, t.light], [`${n} dark`, t.dark]] as const))('%s chart colours are distinct', (_n, p) => {
   const cs = [p.chart1, p.chart2, p.chart3, p.chart4, p.chart5].map(lab);
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
     expect(Math.hypot(cs[i][0] - cs[j][0], cs[i][1] - cs[j][1], cs[i][2] - cs[j][2])).toBeGreaterThanOrEqual(18);

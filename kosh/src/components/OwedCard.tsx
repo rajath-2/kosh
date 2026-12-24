@@ -13,10 +13,12 @@ export function OwedCard() {
   const router = useRouter();
   const rows = useReceivables();
   if (!rows) return null; // loading: don't flash the empty-state link
-  const total = totalOutstanding(rows);
-  const people = summarizeByPerson(rows).length;
+  const mine = rows.filter(r => !r.iOwe);
+  const total = totalOutstanding(mine);
+  const debt = totalOutstanding(rows.filter(r => r.iOwe));
+  const people = summarizeByPerson(mine).length;
   const open = () => router.push('/owed');
-  if (total <= 0) {
+  if (total <= 0 && debt <= 0) {
     return (
       <Pressable accessibilityRole="link" onPress={open} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <MaterialIcons name="payments" size={18} color={c.primary} />
@@ -30,9 +32,9 @@ export function OwedCard() {
       <MaterialIcons name="payments" size={24} color={c.onSecondaryContainer} />
       <View style={{ flex: 1 }}>
         <Text style={[typography.bodyLgSemibold, { color: c.onSecondaryContainer }]}>
-          You're owed <Text style={{ fontFamily: fonts.monetary }}>{formatINR(total)}</Text>
+          {total > 0 ? "You're owed " : 'You owe '}<Text style={{ fontFamily: fonts.monetary }}>{formatINR(total > 0 ? total : debt)}</Text>
         </Text>
-        <Text style={[typography.labelCaps, { color: c.onSecondaryContainer }]}>{people} {people === 1 ? 'person' : 'people'}</Text>
+        <Text style={[typography.labelCaps, { color: c.onSecondaryContainer }]}>{total <= 0 ? 'Tap to see who' : `${people} ${people === 1 ? 'person' : 'people'}${debt > 0 ? ` · you owe ${formatINR(debt)}` : ''}`}</Text>
       </View>
       <MaterialIcons name="chevron-right" size={24} color={c.onSecondaryContainer} />
     </Pressable>

@@ -17,7 +17,7 @@ export function isDuplicate(existing: ExistingRow, parsed: ParsedCapture): boole
   );
 }
 
-// Token-overlap similarity: |intersection| / min(|a|, |b|), tokens = alphanumeric words
+// Token-overlap similarity: |intersection| / min(|a|, |b|), tokens = alphanumeric words, UPI handles (@ybl) left out
 export function merchantSimilarity(a: string, b: string): number {
   const ta = tokenize(a), tb = tokenize(b);
   if (ta.length === 0 || tb.length === 0) return 0;
@@ -26,6 +26,27 @@ export function merchantSimilarity(a: string, b: string): number {
   return overlap / Math.min(ta.length, tb.length);
 }
 
+/**
+ * Names that differ but can't be told apart: one side is blank, or one is a UPI ID and the other a display name
+ * ("q123456@ybl" and "Ravi Stores"). Two display names, or two UPI IDs, that differ are different payees.
+ */
+export function namesIncomparable(a: string, b: string): boolean {
+  return !a.trim() || !b.trim() || a.includes('@') !== b.includes('@');
+}
+
+// UPI IDs that payment companies generate for a shop's QR code say nothing about its name.
+const QR_PREFIX = /^(paytmqr|paytm|bharatpe|gpay|phonepe|vyapar|razorpay|eazypay|getepay|pinelabs|ibkpos|mab|q)/;
+
+/** Evidence that a UPI ID and a display name are different payees: the ID spells a name of its own, and not this one. */
+export function namesConflict(a: string, b: string): boolean {
+  if (!namesIncomparable(a, b) || !a.trim() || !b.trim()) return false;
+  const [vpa, name] = a.includes('@') ? [a, b] : [b, a];
+  const id = vpa.split('@')[0].toLowerCase().replace(QR_PREFIX, '');
+  if (!/[a-z]{4}/.test(id)) return false;
+  const letters = id.replace(/[^a-z]/g, '');
+  return !tokenize(name).some(w => w.length >= 3 && letters.includes(w.replace(/\d/g, '') || '-'));
+}
+
 function tokenize(s: string): string[] {
-  return s.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  return s.replace(/@\S+/g, '').toLowerCase().match(/[a-z0-9]+/g) ?? [];
 }

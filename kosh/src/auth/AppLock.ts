@@ -37,9 +37,8 @@ export async function clearBackgrounded(): Promise<void> {
 }
 
 export async function deviceLockAvailable(): Promise<boolean> {
-  const has = await LocalAuthentication.hasHardwareAsync();
-  const enrolled = await LocalAuthentication.isEnrolledAsync();
-  return has && enrolled;
+  // PIN, pattern or password counts: the prompt falls back to it when there is no fingerprint or face.
+  return (await LocalAuthentication.getEnrolledLevelAsync()) !== LocalAuthentication.SecurityLevel.NONE;
 }
 
 export async function requestUnlock(): Promise<boolean> {

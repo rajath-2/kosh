@@ -12,12 +12,15 @@ import { enableSmsCapture } from '@/capture/enableSmsCapture';
 import { requestNotificationPermission } from '@/notifications/requestNotificationPermission';
 import { createOwnAccount } from '@/accounts/OwnAccountService';
 import { markOnboardingDone } from '@/onboarding/onboardingState';
-import { BANKS } from '@/onboarding/banks';
+import { BankSenderPicker } from '@/components/BankSenderPicker';
+import { accountLabel, BANKS } from '@/onboarding/banks';
+import { toPaise } from '@/format/currency';
 
 export default function OnboardingScreen() {
   const c = useKoshTheme();
   const router = useRouter();
   const [bank, setBank] = useState(BANKS[0]);
+  const [sender, setSender] = useState<string | null>(null); // picked for a bank that isn't listed
   const [tail, setTail] = useState('');
   const [vpa, setVpa] = useState('');
   const [balance, setBalance] = useState('');
@@ -41,15 +44,15 @@ export default function OnboardingScreen() {
   const grantSms = async () => setSmsOk(await enableSmsCapture());
   const battery = () => Linking.sendIntent('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').catch(() => {});
 
-  const paise = Math.round(parseFloat(balance) * 100);
+  const paise = toPaise(balance);
   const valid = /^\d{4}$/.test(tail);
   const finish = async () => {
     setSaving(true); setError('');
     try {
       await createOwnAccount({ // idempotent on label+tail, so retry after a failed flag write is safe
-        label: `${bank.label} ${tail}`, accountTail: tail, upiVpa: vpa.trim() || undefined, type: 'bank',
+        label: accountLabel(bank, sender, tail), accountTail: tail, upiVpa: vpa.trim() || undefined, type: 'bank',
         openingBalance: Number.isFinite(paise) ? paise : undefined, // paise
-        linkedSourceSmsSender: bank.sender ?? undefined,
+        linkedSourceSmsSender: bank.sender ?? sender ?? undefined,
         linkedSourceNotificationPackage: bank.notificationPackage ?? undefined,
       });
       await markOnboardingDone();
@@ -80,6 +83,7 @@ export default function OnboardingScreen() {
         <View style={styles.chips}>
           {BANKS.map(b => <KoshChip key={b.label} label={b.label} selected={bank === b} onPress={() => setBank(b)} accessibilityRole="radio" />)}
         </View>
+        {!bank.sender && <BankSenderPicker value={sender} onChange={setSender} />}
         <TextInput accessibilityLabel="Account last 4 digits" placeholder="Account last 4 digits" placeholderTextColor={c.onSurfaceVariant}
           keyboardType="number-pad" maxLength={4} value={tail} onChangeText={setTail} style={input} />
         <TextInput accessibilityLabel="UPI ID" placeholder="UPI ID (optional)" placeholderTextColor={c.onSurfaceVariant}

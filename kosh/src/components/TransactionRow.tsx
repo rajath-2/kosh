@@ -7,13 +7,14 @@ import { useKoshTheme } from '@/theme/theme';
 import { radius, spacing, typography } from '@/theme/tokens';
 import { categoryIcon } from '@/format/categoryIcon';
 import { merchantName } from '@/format/merchantName';
+import { dayLabel } from '@/format/dayGroups';
 import { formatINR } from '@/format/currency';
 
-type Props = { txn: Transaction; category?: Category; highContrast?: boolean };
+type Props = { txn: Transaction; category?: Category; highContrast?: boolean; /** For lists not grouped by day: older rows show the day instead of the time. */ dated?: boolean };
 
 const time = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
-export function TransactionRow({ txn, category, highContrast }: Props) {
+export function TransactionRow({ txn, category, highContrast, dated }: Props) {
   const c = useKoshTheme();
   const key = category?.systemKey;
   const isTransfer = key === 'internal_transfer';
@@ -21,8 +22,8 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
   const isReceived = key === 'money_received';
   const review = txn.status === 'needs_review';
   const credit = txn.direction === 'credit';
-  const label = review ? 'Uncategorized' : category?.name ?? 'Uncategorized';
-  const icon: React.ComponentProps<typeof MaterialIcons>['name'] = isTransfer ? 'swap-horiz' : isSent ? 'send' : review ? 'help-outline' : categoryIcon(category?.name, key);
+  const label = review ? 'Uncategorized' : txn.repayment ? 'Repayment' : `${category?.name ?? 'Uncategorized'}${txn.isRefund ? ' refund' : ''}`;
+  const icon: React.ComponentProps<typeof MaterialIcons>['name'] = isTransfer ? 'swap-horiz' : isSent ? 'send' : review ? 'help-outline' : categoryIcon(category?.name, key, category?.icon);
   const muted = isTransfer;
   const amountColor = muted ? c.outline : credit ? c.credit : c.error;
   const amount = txn.amount > 0 ? formatINR(txn.amount).replace(/\.00$/, '') : '—'; // unparsed rows have no amount yet
@@ -37,7 +38,7 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
         isTransfer && { borderStyle: 'dashed', borderColor: c.outline },
       ]}
     >
-      {(isSent || isReceived) && <View style={[styles.bar, { backgroundColor: isSent ? c.chart4 : c.credit }]} />}
+      {(isSent || isReceived) && <View style={[styles.bar, { backgroundColor: isSent ? c.secondary : c.credit }]} />}
       <View style={[styles.icon, { backgroundColor: c.secondaryContainer }]}>
         <MaterialIcons name={icon} size={24} color={c.onSecondaryContainer} />
       </View>
@@ -47,10 +48,10 @@ export function TransactionRow({ txn, category, highContrast }: Props) {
         </Text>
         {!!txn.note && <Text numberOfLines={1} style={[typography.bodyNote, { color: c.onSurfaceVariant }]}>{txn.note}</Text>}
         <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>
-          {label.toUpperCase()} · {time(txn.occurredAt)}
+          {label.toUpperCase()} · {dated && dayLabel(txn.occurredAt) !== 'Today' ? dayLabel(txn.occurredAt).toUpperCase() : time(txn.occurredAt)}
         </Text>
       </View>
-      <Text style={[typography.labelMonetary, { color: amountColor }]}>{credit || txn.amount <= 0 ? '' : '-'}{amount}</Text>
+      <Text style={[typography.labelMonetary, { color: amountColor }]}>{txn.amount <= 0 ? '' : credit ? '+' : '-'}{amount}</Text>
     </View>
   );
 }

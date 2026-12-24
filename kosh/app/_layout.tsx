@@ -18,8 +18,8 @@ import { isOnboardingDone, onOnboardingDone } from '@/onboarding/onboardingState
 import notifee from 'react-native-notify-kit';
 import { handleNotificationEvent } from '@/notifications/notificationEvents';
 import { SessionGate } from '@/auth/SessionGate';
-import { checkSmsPermissionAsync, startSmsListenerServiceAsync } from 'expo-sms-listener';
-import { isSmsCaptureOn } from '@/capture/captureSettings';
+import { catchUpSms } from '@/capture/smsInbox';
+import { scheduleBillReminders } from '@/reminders/billReminders';
 import { cleanupOldApks } from '@/update/updateDownload';
 
 const BATCH_THROTTLE_MS = 15 * 60 * 1000;
@@ -45,13 +45,14 @@ export default function RootLayout() {
   useEffect(() => notifee.onForegroundEvent(e => { handleNotificationEvent(e); }), []);
   useEffect(cleanupOldApks, []); // filesystem only, no network
 
-  // Restart the SMS service on app start when permission is already granted (no prompt).
+  // On every return to the app: pick up bank SMS that arrived while Android kept Kosh from running, then refresh bill reminders.
   useEffect(() => {
-    if (!done) return;
-    checkSmsPermissionAsync()
-      .then(async r => (r.granted && (await isSmsCaptureOn().catch(() => false)) ? startSmsListenerServiceAsync() : undefined))
-      .catch(e => console.error('SMS service start failed', e));
-  }, [done]);
+    if (!done || !dbReady) return;
+    const run = () => { catchUpSms().catch(e => console.error('SMS catch-up failed', e)).then(() => scheduleBillReminders()); };
+    if (AppState.currentState === 'active') run();
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') run(); });
+    return () => sub.remove();
+  }, [done, dbReady]);
 
   // Foreground pair matching: on mount, on becoming active, and every 5 min while active (no background task in Phase 1).
   useEffect(() => {

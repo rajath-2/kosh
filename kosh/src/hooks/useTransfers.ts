@@ -18,7 +18,8 @@ export function useTransfers(db?: Database) {
     let txns: Transaction[] = [];
     const emit = () => setRows(txns.map(t => ({
       id: t.id, amount: t.amount, direction: t.direction, occurredAt: t.occurredAt,
-      categoryKey: keys[t.categoryId] ?? null, linkedId: t.linkedTransactionId, accountRef: t.accountRef,
+      categoryKey: t.repayment ? 'money_received' : keys[t.categoryId] ?? null, // a repayment is filed as settlement but is real money in
+      linkedId: t.linkedTransactionId, accountRef: t.accountRef,
       contactId: t.counterpartyContactId, merchantRaw: t.merchantRaw,
     })));
     const subs = [

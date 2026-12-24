@@ -12,8 +12,8 @@ export function shiftMonth(key: string, delta: number): string {
   return monthKey(new Date(y, m - 1 + delta, 1));
 }
 
-/** "November 2026" for a YYYY-MM key. */
-export function monthLongLabel(key: string): string {
+/** "November 2026" for a YYYY-MM key ("Nov 2026" when short). */
+export function monthLongLabel(key: string, month: 'long' | 'short' = 'long'): string {
   const [y, m] = key.split('-').map(Number);
-  return new Date(y, m - 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  return new Date(y, m - 1).toLocaleDateString('en-IN', { month, year: 'numeric' });
 }

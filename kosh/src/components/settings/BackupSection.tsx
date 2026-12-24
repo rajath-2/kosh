@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { BlurSheet } from '@/components/BlurSheet';
 import { KoshInput } from '@/components/KoshInput';
 import { passwordProblem } from '@/backup/backupCrypto';
@@ -10,7 +10,7 @@ import { useDatabase } from '@/db/provider';
 import { getNotice, setNotice, subscribeNotice } from '@/db/resetEpoch';
 import { dismissNudge, getLastExportAt, isNudgeDue } from '@/backup/BackupNudge';
 import { importReplace } from '@/backup/BackupService';
-import { deleteSnapshots, exportToFolder, findSnapshot } from '@/backup/backupFiles';
+import { deleteSnapshots, exportCsv, exportToFolder, findSnapshot } from '@/backup/backupFiles';
 import { styles } from './common';
 import { KoshButton } from '@/components/KoshButton';
 
@@ -63,6 +63,14 @@ export function BackupSection() {
     setNotice('Snapshot restored');
     return null;
   });
+  const confirmRestoreSnap = () => Alert.alert('Restore this snapshot?', 'Everything now in Kosh is replaced with the data from before your last import.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Restore', style: 'destructive', onPress: () => { doRestoreSnap(); } },
+  ]);
+  const doCsv = () => Alert.alert('Export as a spreadsheet?', "The CSV file isn't password protected: any app or person with the file can read your transactions.", [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Export', onPress: () => { run(async () => ((await exportCsv(db)) ? 'Spreadsheet saved' : null)); } },
+  ]);
   const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
   return (
     <View style={{ gap: spacing.stackGapSm }}>
@@ -73,16 +81,17 @@ export function BackupSection() {
           <KoshButton compact tonal label="Dismiss" onPress={() => dismissNudge().then(refresh)} />
         </View>
       )}
-      <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>Last export: {last ? new Date(last).toLocaleDateString() : 'never'}</Text>
+      {!nudge && <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>Last export: {last ? new Date(last).toLocaleDateString() : 'never'}</Text>}
       <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>Backups are locked with a password you choose. Without it a backup can't be opened, by anyone, including you, so keep it somewhere safe.</Text>
       {(msg ?? notice) && <Text style={[typography.bodyLg, { color: c.onSurface }]}>{msg ?? notice}</Text>}
       {restore.error && <Text accessibilityRole="alert" style={[typography.bodyLg, { color: c.error }]}>{restore.error}</Text>}
       <KoshButton compact tonal label="Export backup" onPress={doExport} disabled={busy} />
       <KoshButton compact tonal label="Import backup" onPress={doImport} disabled={busy || restore.busy} />
+      <KoshButton compact tonal label="Export as CSV" onPress={doCsv} disabled={busy} />
       {snap !== null && (
         <>
           {empty && <Text style={[typography.bodyLg, { color: c.error }]}>Your data looks empty but a pre-import snapshot exists. Restore it below.</Text>}
-          <KoshButton compact tonal label={`Restore pre-import snapshot (taken ${new Date(snap).toLocaleString()})`} onPress={doRestoreSnap} disabled={busy} />
+          <KoshButton compact tonal label={`Restore pre-import snapshot (taken ${new Date(snap).toLocaleString()})`} onPress={confirmRestoreSnap} disabled={busy} />
         </>
       )}
       <BlurSheet visible={pw !== null} onClose={closePw}>

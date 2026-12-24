@@ -4,8 +4,8 @@ import type Transaction from '@/db/models/Transaction';
 import type Category from '@/db/models/Category';
 
 // observeWithColumns so in-place edits of rendered columns re-emit (plain observe() only fires on set changes).
-const TXN_COLS = ['category_id', 'amount', 'merchant_raw', 'direction', 'occurred_at', 'status', 'note'];
-const CAT_COLS = ['name', 'system_key'];
+const TXN_COLS = ['category_id', 'amount', 'merchant_raw', 'direction', 'occurred_at', 'status', 'note', 'is_refund', 'repayment', 'merged_guess', 'account_ref'];
+const CAT_COLS = ['name', 'system_key', 'icon'];
 
 export function observeTransactions(db: Database, status: 'needs_review' | 'categorized') {
   return db.collections.get<Transaction>('transactions')
@@ -17,7 +17,7 @@ export function observeCategories(db: Database) {
   return db.collections.get<Category>('categories').query().observeWithColumns(CAT_COLS);
 }
 
-const TRANSFER_COLS = [...TXN_COLS, 'linked_transaction_id', 'counterparty_contact_id', 'account_ref'];
+const TRANSFER_COLS = [...TXN_COLS, 'linked_transaction_id', 'counterparty_contact_id'];
 
 export function observeTransfers(db: Database) {
   return db.collections.get<Transaction>('transactions')

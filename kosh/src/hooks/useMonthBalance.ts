@@ -3,7 +3,7 @@ import { Q } from '@nozbe/watermelondb';
 import { useDatabase } from '@/db/provider';
 import type Transaction from '@/db/models/Transaction';
 import type OwnAccount from '@/db/models/OwnAccount';
-import { monthBalance } from '@/accounts/BalanceService';
+import { monthBalance, startingBalance } from '@/accounts/BalanceService';
 import { monthRange } from '@/lib/month';
 import { systemCategoryId } from '@/transfers/TransferService';
 
@@ -20,7 +20,7 @@ export function useMonthBalance(accounts: OwnAccount[], month: string): { balanc
   }, [db]);
   if (!rows || accounts.length === 0) return undefined;
   const ids = new Set(accounts.map(a => a.id));
-  const opening = accounts.reduce((s, a) => s + (a.openingBalance ?? 0), 0);
+  const opening = accounts.reduce((s, a) => s + startingBalance(a, rows.filter(r => r.accountRef === a.id)), 0);
   const { start, end } = monthRange(month);
   return monthBalance(
     rows.filter(r => r.accountRef && ids.has(r.accountRef)).map(r => ({ direction: r.direction, amount: r.amount, occurredAt: r.occurredAt.getTime(), transfer: r.categoryId === transferId })),

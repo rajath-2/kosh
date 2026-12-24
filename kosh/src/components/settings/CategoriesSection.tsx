@@ -1,11 +1,14 @@
 import { useState } from 'react';
+import type React from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useKoshTheme } from '@/theme/theme';
-import { typography } from '@/theme/tokens';
+import { spacing, typography } from '@/theme/tokens';
+import { BlurSheet } from '@/components/BlurSheet';
+import { CATEGORY_ICONS, categoryIcon } from '@/format/categoryIcon';
 import { useDatabase } from '@/db/provider';
 import { useCategories } from '@/hooks/useCategories';
-import { addCategory, deleteCategory, renameCategory } from '@/categories/CategoryService';
+import { addCategory, deleteCategory, renameCategory, setCategoryIcon } from '@/categories/CategoryService';
 import type Category from '@/db/models/Category';
 import { NameEditor, Section, styles } from './common';
 import { KoshButton } from '@/components/KoshButton';
@@ -16,6 +19,7 @@ export function CategoriesSection() {
   const db = useDatabase();
   const { categories } = useCategories();
   const [editing, setEditing] = useState<string | null>(null);
+  const [iconFor, setIconFor] = useState<Category | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const confirmDelete = (k: Category) => Alert.alert(`Delete ${k.name}?`, 'Its transactions move to Needs review, and its budget is removed.', [
     { text: 'Cancel', style: 'cancel' },
@@ -30,6 +34,12 @@ export function CategoriesSection() {
       </Pressable>
     );
   };
+  const action = (icon: React.ComponentProps<typeof MaterialIcons>['name'], label: string, onPress: () => void) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4}
+      style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.secondaryContainer }}>
+      <MaterialIcons name={icon} size={22} color={c.onSecondaryContainer} />
+    </Pressable>
+  );
   return (
     <Section title="CATEGORIES">
       <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>Use the arrows to put the ones you pick most at the top.</Text>
@@ -40,15 +50,30 @@ export function CategoriesSection() {
         <View key={k.id} style={[styles.row, { backgroundColor: c.surfaceContainer }]}>
           {arrow(i, -1, k.name)}
           {arrow(i, 1, k.name)}
-          <Text style={[typography.bodyLg, styles.rowLabel, { color: c.onSurface }]}>{k.name}{k.isSystem ? ' (built-in)' : ''}</Text>
+          <Text style={[typography.bodyLg, styles.rowLabel, { color: c.onSurface, minWidth: 100 }]}>{k.name}{k.isSystem ? ' (built-in)' : ''}</Text>
           {!k.isSystem && <View style={styles.actions}>
-            <KoshButton compact tonal label="Rename" onPress={() => setEditing(k.id)} />
-            <KoshButton compact tonal label="Delete" onPress={() => confirmDelete(k)} />
+            {action(categoryIcon(k.name, k.systemKey, k.icon), `Change icon for ${k.name}`, () => setIconFor(k))}
+            {action('edit', `Rename ${k.name}`, () => setEditing(k.id))}
+            {action('delete-outline', `Delete ${k.name}`, () => confirmDelete(k))}
           </View>}
         </View>
       ))}
       {err && <Text accessibilityRole="alert" style={[typography.bodyLg, { color: c.error }]}>{err}</Text>}
       <NameEditor label="New category" action="Add" onSubmit={async v => { await addCategory(v, db); }} />
+      <BlurSheet visible={!!iconFor} onClose={() => setIconFor(null)}>
+        <View style={{ padding: spacing.containerPadding, gap: spacing.stackGapMd }}>
+          <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>Choose an icon</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.stackGapSm }}>
+            {CATEGORY_ICONS.map(name => (
+              <Pressable key={name} accessibilityRole="button" accessibilityLabel={name.replace(/-/g, ' ')}
+                onPress={() => { if (iconFor) setCategoryIcon(iconFor.id, name, db).catch(e => { console.error('icon save failed', e); setErr('Could not save the icon'); }); setIconFor(null); }}
+                style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surfaceContainerHigh }}>
+                <MaterialIcons name={name} size={24} color={c.onSurface} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </BlurSheet>
     </Section>
   );
 }

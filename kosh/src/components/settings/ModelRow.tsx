@@ -40,9 +40,9 @@ export function ModelRow() {
   const err = error ?? delError;
   return (
     <View style={{ gap: spacing.stackGapSm }}>
-      <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>LLM MODEL</Text>
+      <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>ON-DEVICE AI (OPTIONAL)</Text>
       <Text style={[typography.bodyLg, { color: c.onSurface }]}>{status}</Text>
-      {!ready && <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>Gemma 3 1B, about 800 MB. Use Wi-Fi. Runs fully on-device. Keeps downloading if you leave this screen.</Text>}
+      {!ready && <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>Suggests categories and reads message formats Kosh doesn't know yet. Runs fully on this phone. Gemma 3 1B, about 800 MB: use Wi-Fi. Keeps downloading if you leave this screen.</Text>}
       {err && <Text style={[typography.bodyLg, { color: c.error }]}>{err}</Text>}
       {ready && <Text style={[typography.labelCaps, { color: c.onSurfaceVariant, marginTop: spacing.stackGapSm }]}>AI FEATURES</Text>}
       {ready && (Object.keys(FEATURES) as AiFeature[]).map(f => (

@@ -1,8 +1,7 @@
-import { requestSmsPermissionAsync, startSmsListenerServiceAsync } from 'expo-sms-listener';
+import { requestSmsPermissionAsync } from 'expo-sms-listener';
 
-// Called from onboarding / app start: runtime permission, then the foreground service that keeps SMS alive.
+// Only the permission is needed: Android starts Kosh for each new SMS (the library's manifest receiver), even when it is closed.
+// The library's keep-alive service must stay unused: it is capped at 6 hours a day on Android 15+ and then crashes the app.
 export async function enableSmsCapture(): Promise<boolean> {
-  const { granted } = await requestSmsPermissionAsync();
-  if (granted) await startSmsListenerServiceAsync();
-  return granted;
+  return (await requestSmsPermissionAsync()).granted;
 }

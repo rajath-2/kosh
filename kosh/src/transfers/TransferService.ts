@@ -44,6 +44,7 @@ export async function runPairMatching(db: Database = defaultDatabase): Promise<v
     const candidates = await txns.query(
       Q.where('account_ref_type', 'own_account'),
       Q.where('linked_transaction_id', null),
+      Q.where('not_transfer', Q.notEq(true)),
       Q.or(Q.where('status', 'needs_review'), Q.where('category_id', Q.oneOf([internalId, receivedId]))),
     ).fetch();
     const byId = new Map(candidates.map(t => [t.id, t]));
@@ -86,9 +87,9 @@ export async function markAsTransfer(id: string, db: Database = defaultDatabase)
   let linked: string[] = [];
   const result = await db.write(async () => {
     const txn = await txns.find(id);
-    if (txn.linkedTransactionId || txn.billSplitId || txn.sourcePackage === 'bill_split') return null;
+    if (txn.linkedTransactionId || txn.billSplitId || txn.sourcePackage === 'bill_split' || txn.repayment) return null;
     const mark = (t: Transaction, other: string | null) => t.prepareUpdate(x => {
-      x.categoryId = internalId; x.status = 'categorized'; x.confidence = 1; x.linkedTransactionId = other;
+      x.categoryId = internalId; x.status = 'categorized'; x.confidence = 1; x.linkedTransactionId = other; x.notTransfer = null; x.isRefund = null;
     });
     let other: Transaction | undefined;
     if (txn.accountRefType === 'own_account' && txn.accountRef) {
@@ -124,7 +125,7 @@ export async function unmarkTransfer(id: string, db: Database = defaultDatabase)
     const other = txn.linkedTransactionId ? await txns.find(txn.linkedTransactionId).catch(() => null) : null;
     await db.batch(...[txn, ...(other && other.categoryId === internalId ? [other] : [])].map(t => t.prepareUpdate(x => {
       const credit = x.direction === 'credit';
-      x.categoryId = credit ? receivedId : uncategorizedId; x.status = credit ? 'categorized' : 'needs_review'; x.confidence = null; x.linkedTransactionId = null;
+      x.categoryId = credit ? receivedId : uncategorizedId; x.status = credit ? 'categorized' : 'needs_review'; x.confidence = null; x.linkedTransactionId = null; x.notTransfer = true;
     })));
   });
 }

@@ -13,7 +13,7 @@ const WARN_PCT = Math.round(WARN_RATIO * 100);
 export const THRESHOLDS = [WARN_PCT, 100]; // % of budget — derived from the bar-color threshold
 
 /**
- * After a row becomes categorized: alert once per category+month per threshold crossed.
+ * After a row becomes categorized: alert once per category+month+budget amount per threshold crossed.
  * Only the highest newly crossed threshold notifies; all crossed ones are recorded.
  * Never throws — it must not break the write that triggered it.
  */
@@ -27,7 +27,7 @@ export async function checkOverspend(transactionId: string, db: Database = defau
     const level = budgetLevel(t.spent, t.budget);
     if (level === 'ok') return;
     const fire = level === 'over' ? 100 : WARN_PCT;
-    const keyOf = (th: number) => `overspend-${month}-${txn.categoryId}-${th}`;
+    const keyOf = (th: number) => `overspend-${month}-${txn.categoryId}-${t.budget}-${th}`; // a changed budget alerts afresh
     if (await AsyncStorage.getItem(keyOf(fire))) return;
     const name = (await db.get<Category>('categories').find(txn.categoryId)).name;
     await notifee.createChannel({ id: CHANNEL_ID, name: 'Budget alerts', importance: AndroidImportance.HIGH });

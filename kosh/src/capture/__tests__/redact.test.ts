@@ -25,7 +25,7 @@ test('stored capture text carries no account digits or balance, yet the row is a
 });
 
 test('personal SMS (a friend asking for money) and non-finance apps like WhatsApp are never read', async () => {
-  const svc = { ingest: jest.fn() } as any;
+  const svc = { ingest: jest.fn(), isLinkedSender: async () => false } as any;
   await handleSms({ originatingAddress: '+919812345678', body: 'pls send 100rs', timestamp: 1 }, svc);
   await handleSms({ originatingAddress: 'JD-SWIGGY-S', body: 'Rs.100 paid', timestamp: 1 }, svc);
   expect(svc.ingest).not.toHaveBeenCalled();

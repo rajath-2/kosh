@@ -23,7 +23,7 @@ export function RecentActivity({ txns, categoryById }: { txns: Transaction[]; ca
       <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>Recent Activity</Text>
       {txns.length === 0 && <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>No transactions this month.</Text>}
       {txns.map(t => {
-        const row = <TransactionRow txn={t} category={categoryById[t.categoryId]} />;
+        const row = <TransactionRow txn={t} category={categoryById[t.categoryId]} dated />;
         // Same as History: linked rows (paired transfers, bill splits) are system-managed and not recategorized; long press still opens More.
         const categorize = t.linkedTransactionId ? undefined : () => (t.isUnparsed ? setFillId(t.id) : setPickId(t.id));
         return (

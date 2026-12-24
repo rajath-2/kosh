@@ -9,9 +9,10 @@ jest.mock('@/db', () => ({
 // Native module; ingest() fires the fallback notification, which must be inert under jest.
 jest.mock('react-native-notify-kit', () => ({
   __esModule: true,
-  default: { createChannel: jest.fn(async () => 'fallback'), displayNotification: jest.fn(async () => 'id'), cancelNotification: jest.fn(async () => {}), requestPermission: jest.fn(async () => ({})), onBackgroundEvent: jest.fn(), onForegroundEvent: jest.fn(() => () => {}) },
-  EventType: { ACTION_PRESS: 2 },
-  AndroidImportance: { HIGH: 4 },
+  default: { createChannel: jest.fn(async () => 'fallback'), displayNotification: jest.fn(async () => 'id'), cancelNotification: jest.fn(async () => {}), requestPermission: jest.fn(async () => ({})), createTriggerNotification: jest.fn(async () => 'id'), getTriggerNotificationIds: jest.fn(async () => []), cancelTriggerNotifications: jest.fn(async () => {}), getInitialNotification: jest.fn(async () => null), onBackgroundEvent: jest.fn(), onForegroundEvent: jest.fn(() => () => {}) },
+  EventType: { PRESS: 1, ACTION_PRESS: 2 },
+  TriggerType: { TIMESTAMP: 0 },
+  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
   AndroidVisibility: { PRIVATE: 0 },
 }));
 

@@ -47,7 +47,7 @@ export function RecipientLabelSheet({ txnId, merchantRaw, onClose }: Props) {
         ))}
         <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>NEW CONTACT</Text>
         <KoshInput label="Name" value={name} onChangeText={setName} />
-        <KoshInput label="UPI ID" autoCapitalize="none" value={vpa} onChangeText={setVpa} />
+        <KoshInput label="UPI ID or name on the payment" autoCapitalize="none" value={vpa} onChangeText={setVpa} />
         <KoshButton label="Save" disabled={!valid} onPress={() => done({ label: name.trim(), vpaOrAccountRef: vpa.trim() })} />
       </View>
     </BlurSheet>

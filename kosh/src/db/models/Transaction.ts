@@ -29,8 +29,12 @@ export default class Transaction extends Model {
   @field('account_ref_type') accountRefType!: 'own_account' | null;  // own_account only — contacts live in counterparty_contact_id
   @field('counterparty_contact_id') counterpartyContactId!: string | null; // money-sent counterparty (fk → contacts)
   @field('bill_split_id') billSplitId!: string | null;   // reconciled original bill capture (fk → bill_splits)
-  @field('capture_sources') captureSources!: string | null;
-  @field('note') note!: string | null; // "<source>|<hash>" per line; null on pre-v4 rows
+  @field('capture_sources') captureSources!: string | null; // "<source>|<hash>" per line; null on pre-v4 rows
+  @field('note') note!: string | null;
+  @field('not_transfer') notTransfer!: boolean | null;
+  @field('is_refund') isRefund!: boolean | null;
+  @field('merged_guess') mergedGuess!: string | null;
+  @field('repayment') repayment!: string | null; // see RepaymentService
   @date('occurred_at') occurredAt!: Date;
   @readonly @date('created_at') createdAt!: Date;
   @readonly @date('updated_at') updatedAt!: Date;

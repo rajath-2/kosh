@@ -11,7 +11,7 @@ export const computeSpent = (txns: TotalsRow[], categoryId: string, month: strin
 
 export function budgetProgress(spent: number, budget: number): { pct: number; over: boolean } {
   if (budget <= 0) return { pct: 0, over: false };
-  return { pct: Math.min(100, Math.round((spent / budget) * 100)), over: spent > budget };
+  return { pct: Math.max(0, Math.min(100, Math.round((spent / budget) * 100))), over: spent > budget };
 }
 
 /** Single source for the warning threshold (bar color and alert). */

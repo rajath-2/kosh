@@ -86,3 +86,18 @@ test('budgetTotals: only categories with a budget in force; level uses single WA
   expect(budgetLevel(85, 100)).toBe('warning');
   expect(budgetLevel(84, 100)).toBe('ok');
 });
+
+test('raising a budget that was already exceeded alerts again when the new one is', async () => {
+  const db = await makeTestDb();
+  const food = (await db.get<Category>('categories').query().fetch()).find(c => c.name === 'Food')!;
+  const add = (amount: number) => db.write(() => db.get<Transaction>('transactions').create(t => {
+    t.rawCaptureText = 'x'; t.captureChannel = 'manual_entry'; t.sourcePackage = 'm'; t.amount = amount; t.direction = 'debit';
+    t.merchantRaw = 'Zomato'; t.categoryId = food.id; t.status = 'categorized'; t.confidence = 1; t.occurredAt = new Date(2026, 7, 5);
+  }));
+  await setBudget(food.id, '2026-08', 100000, db);
+  await checkOverspend((await add(110000)).id, db);
+  await setBudget(food.id, '2026-08', 200000, db);
+  const n = (notifee.displayNotification as jest.Mock).mock.calls.length;
+  await checkOverspend((await add(100000)).id, db);
+  expect((notifee.displayNotification as jest.Mock).mock.calls.length).toBe(n + 1);
+});

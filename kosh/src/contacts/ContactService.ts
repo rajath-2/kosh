@@ -24,7 +24,8 @@ export async function labelRecipient(
   const moneySentId = await systemCategoryId('money_sent', db);
   const txn = await db.get<Transaction>('transactions').find(transactionId);
   await db.write(async () => {
-    const contactId = input.existingContactId ?? (await db.get<Contact>('contacts').create(c => {
+    const existing = input.existingContactId ? await db.get<Contact>('contacts').find(input.existingContactId) : null;
+    const contactId = existing?.id ?? (await db.get<Contact>('contacts').create(c => {
       c.label = input.label;
       c.vpaOrAccountRef = input.vpaOrAccountRef;
       c.defaultCategoryId = moneySentId; // fk, seeded from the system category
@@ -32,11 +33,11 @@ export async function labelRecipient(
       c.usedForBillSplit = false;
       c.isFamily = false;
     })).id;
-    await txn.update(t => Object.assign(t, buildLabelUpdate(contactId, moneySentId)));
+    await txn.update(t => Object.assign(t, buildLabelUpdate(contactId, existing?.defaultCategoryId ?? moneySentId)));
   });
 }
 
-/** Ingest hook: debits to a labeled contact become money_sent. Skips internal transfers. Never touches account_ref. */
+/** Ingest hook: debits to a labeled contact get that contact's category (Money Sent unless changed). Skips internal transfers. Never touches account_ref. */
 export async function applyContactMatch(transactionId: string, db: Database = defaultDatabase): Promise<boolean> {
   const txn = await db.get<Transaction>('transactions').find(transactionId);
   if (txn.direction !== 'debit') return false;
@@ -46,7 +47,7 @@ export async function applyContactMatch(transactionId: string, db: Database = de
   const id = findContactMatch(txn.merchantRaw, contacts);
   if (!id) return false;
   const moneySentId = await systemCategoryId('money_sent', db);
-  await db.write(async () => { await txn.update(t => Object.assign(t, buildLabelUpdate(id, moneySentId))); });
+  await db.write(async () => { await txn.update(t => Object.assign(t, buildLabelUpdate(id, contacts.find(c => c.id === id)!.defaultCategoryId ?? moneySentId))); });
   return true;
 }
 

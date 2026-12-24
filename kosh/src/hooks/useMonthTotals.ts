@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 import { Q } from '@nozbe/watermelondb';
 import { useDatabase } from '@/db/provider';
 import { monthKey, monthRange } from '@/lib/month';
@@ -11,7 +12,7 @@ import { observeNeedsReviewCount } from './transactionQueries';
 import type Budget from '@/db/models/Budget';
 
 // Columns the totals/rows depend on, so in-place edits (e.g. categorizing) re-emit.
-const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'merchant_raw', 'note'];
+const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'merchant_raw', 'note', 'is_refund'];
 
 /** Live Home data for the selected month. Spend rules live in src/totals. */
 export function useMonthTotals() {
@@ -21,6 +22,18 @@ export function useMonthTotals() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [needsReviewCount, setNeedsReviewCount] = useState(0);
+
+  // Kept open past midnight on the last day: follow the calendar, unless the user is browsing another month.
+  useEffect(() => {
+    let today = monthKey(new Date());
+    const sub = AppState.addEventListener('change', s => {
+      const now = monthKey(new Date());
+      if (s !== 'active' || now === today) return;
+      const was = today; today = now;
+      setMonth(m => (m === was ? now : m));
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     setTxns([]); // don't show the previous month's rows until the new query emits
@@ -45,7 +58,8 @@ export function useMonthTotals() {
     return {
       month, setMonth, categories, categoryById,
       totalSpent, totalBudget: totalBudget || null,
-      remaining: totalBudget ? totalBudget - totalSpent : null, // null = no budgets set
+      // Only spending that has a budget counts against it; rent without a budget isn't "over".
+      remaining: totalBudget ? Object.values(budgetByCat).reduce((n, x) => n + x.budget - x.spent, 0) : null, // null = no budgets set
       slices: donutSlices(txns, month, keys, names),
       needsReviewCount, recentActivity: txns.slice(0, 5), budgetByCat,
     };

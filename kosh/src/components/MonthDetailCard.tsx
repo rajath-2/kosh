@@ -7,6 +7,7 @@ import { merchantName } from '@/format/merchantName';
 import { monthLabel } from '@/components/MonthlyBarChart';
 import { monthLongLabel, shiftMonth } from '@/lib/month';
 import { budgetLevel } from '@/budgets/BudgetService';
+import { NO_FILTER } from '@/components/HistoryFilterSheet';
 import { ExpandablePill } from '@/components/ExpandablePill';
 import type { MonthDetail } from '@/trends/TrendsService';
 import type Transaction from '@/db/models/Transaction';
@@ -24,7 +25,7 @@ export function MonthDetailCard({ month, detail: d, names, budgetOf, categoryId 
   const c = useKoshTheme();
   const router = useRouter();
   // Every param is always sent: History keeps params between visits, so an unset one must be cleared explicitly.
-  const open = (category?: string, merchant = '') => router.navigate({ pathname: '/history', params: { month, category: category ?? '', merchant } });
+  const open = (category?: string, merchant = '') => router.navigate({ pathname: '/history', params: { ...NO_FILTER, month, category: category ?? '', merchant } });
   const colors = [c.chart1, c.chart2, c.chart3, c.chart4, c.chart5];
   const prev = monthLabel(shiftMonth(month, -1));
   const levelColor = (spent: number, budget: number) => ({ ok: c.onSurfaceVariant, warning: c.warning, over: c.error })[budgetLevel(spent, budget)];

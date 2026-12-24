@@ -8,6 +8,7 @@ import type Transaction from '@/db/models/Transaction';
 import { hapticSuccess } from '@/lib/haptics';
 import { useOwnAccounts } from '@/hooks/useOwnAccounts';
 import { useCategories } from '@/hooks/useCategories';
+import { merchantName } from '@/format/merchantName';
 import { formatINR } from '@/format/currency';
 import { useKoshTheme } from '@/theme/theme';
 import { fonts, radius, spacing, typography } from '@/theme/tokens';
@@ -23,11 +24,11 @@ export default function SummaryScreen() {
   const { pickable } = useCategories();
   const [items, setItems] = useState<BillSplitItem[]>([]);
   const [billTotal, setBillTotal] = useState(0);
-  const [accountId, setAccountId] = useState<string | null>(null); // null = Me (cash)
+  const [accountId, setAccountId] = useState<string | null | undefined>(undefined); // null = cash; undefined = not answered yet
   const [candidates, setCandidates] = useState<Transaction[]>([]);
   const [originalId, setOriginalId] = useState<string | null>(null);
   const [noneChosen, setNoneChosen] = useState(false); // explicit "paid another way"
-  const [candLoading, setCandLoading] = useState(false);
+  const [candLoading, setCandLoading] = useState(true);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -37,22 +38,21 @@ export default function SummaryScreen() {
     database.get<BillSplit>('bill_splits').find(billId).then(b => setBillTotal(b.totalAmount)).catch(e => console.error('load bill failed', e));
   }, [billId]);
 
+  // Looked up before asking how it was paid: a payment Kosh already has must be replaced, or it counts twice.
   useEffect(() => {
-    setOriginalId(null); setNoneChosen(false); setCandidates([]);
-    if (!accountId) { setCandLoading(false); return; }
     let stale = false;
-    setCandLoading(true);
-    loadBillDebitCandidates(billId, accountId)
+    loadBillDebitCandidates(billId)
       .then(r => { if (!stale) setCandidates(r); })
       .catch(e => console.error('candidates failed', e))
       .finally(() => { if (!stale) setCandLoading(false); });
     return () => { stale = true; };
-  }, [billId, accountId]);
+  }, [billId]);
 
   const s = computeSettlement({ items: items.map(i => ({ price: i.price, assignees: assign[i.id] ?? [] })), total: billTotal, participants: people.map(p => p.key) });
-  const pickOriginal = (t: Transaction | null) => { setOriginalId(t?.id ?? null); setNoneChosen(!t); if (t) setCategoryId(t.categoryId); };
+  const pickOriginal = (t: Transaction | null) => { setOriginalId(t?.id ?? null); setNoneChosen(!t); if (t) { setAccountId(t.accountRef); if (pickable.some(k => k.id === t.categoryId)) setCategoryId(t.categoryId); } };
+  const pickPayer = (id: string | null) => { setAccountId(id); if (originalId && candidates.find(t => t.id === originalId)?.accountRef !== id) { setOriginalId(null); setNoneChosen(false); } };
   const needsPick = summaryNeedsPick({ loading: candLoading, candidateCount: candidates.length, originalId, noneChosen });
-  const ready = items.length > 0 && billTotal > 0 && !needsPick && s.unassigned.length === 0 && !!categoryId && !saving;
+  const ready = items.length > 0 && billTotal > 0 && !needsPick && s.unassigned.length === 0 && accountId !== undefined && !!categoryId && !saving;
 
   const done = async () => {
     setSaving(true); setError(false);
@@ -79,23 +79,15 @@ export default function SummaryScreen() {
       )))}
       <Text style={[typography.bodyLg, { color: c.onSurfaceVariant }]}>Only your share counts toward your budget.</Text>
 
-      <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>WHO PAID?</Text>
-      <View style={styles.wrap}>
-        <Pressable accessibilityRole="radio" accessibilityState={{ checked: !accountId }} onPress={() => setAccountId(null)} style={chip(!accountId)}><Text style={chipText(!accountId)}>Me (cash)</Text></Pressable>
-        {accounts.map(a => (
-          <Pressable key={a.id} accessibilityRole="radio" accessibilityState={{ checked: accountId === a.id }} onPress={() => setAccountId(a.id)} style={chip(accountId === a.id)}><Text style={chipText(accountId === a.id)}>{a.label}</Text></Pressable>
-        ))}
-      </View>
-
       {candidates.length > 0 && (
         <>
-          <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>WHICH CAPTURED DEBIT WAS THIS BILL?</Text>
+          <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>IS ONE OF THESE THE PAYMENT FOR THIS BILL?</Text>
           <View style={styles.wrap}>
             {candidates.map(t => {
               const on = originalId === t.id;
               return (
                 <Pressable key={t.id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => pickOriginal(on ? null : t)} style={chip(on)}>
-                  <Text style={chipText(on)}>{t.merchantRaw} · {formatINR(t.amount)} · {t.occurredAt.toLocaleString()}</Text>
+                  <Text style={chipText(on)}>{merchantName(t.merchantRaw, t.direction)} · {formatINR(t.amount)} · {t.occurredAt.toLocaleString()}</Text>
                 </Pressable>
               );
             })}
@@ -105,6 +97,14 @@ export default function SummaryScreen() {
           </View>
         </>
       )}
+
+      <Text style={[typography.labelCaps, { color: c.onSurfaceVariant }]}>HOW DID YOU PAY?</Text>
+      <View style={styles.wrap}>
+        <Pressable accessibilityRole="radio" accessibilityState={{ checked: accountId === null }} onPress={() => pickPayer(null)} style={chip(accountId === null)}><Text style={chipText(accountId === null)}>Cash or other</Text></Pressable>
+        {accounts.map(a => (
+          <Pressable key={a.id} accessibilityRole="radio" accessibilityState={{ checked: accountId === a.id }} onPress={() => pickPayer(a.id)} style={chip(accountId === a.id)}><Text style={chipText(accountId === a.id)}>{a.label}</Text></Pressable>
+        ))}
+      </View>
 
       {!!accountId && !candLoading && candidates.length === 0 && (
         <Text accessibilityRole="alert" style={[typography.bodyLg, { color: c.error }]}>

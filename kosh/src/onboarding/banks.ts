@@ -8,3 +8,6 @@ export const BANKS: { label: string; sender: string | null; notificationPackage:
   { label: 'BoB', sender: 'BOB', notificationPackage: 'com.bankofbaroda.mconnect' }, // sender covers BOBSMS/BOBTXN
   { label: 'Other', sender: null, notificationPackage: null },
 ];
+
+/** An account is named after its bank, or after the sender picked for a bank that isn't listed. */
+export const accountLabel = (bank: (typeof BANKS)[number], sender: string | null, tail: string) => `${bank.sender ? bank.label : sender ?? bank.label} ${tail}`;

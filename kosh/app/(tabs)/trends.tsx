@@ -68,7 +68,7 @@ export default function TrendsScreen() {
       </ScrollView>
 
       <View style={card}>
-        <MonthlyBarChart months={months} values={bars} color={selected === d.moneySent?.id ? c.chart5 : c.chart1} selected={month} onSelect={setPicked} />
+        <MonthlyBarChart months={months} values={bars} color={selected === d.moneySent?.id ? c.secondary : c.primary} selected={month} onSelect={setPicked} />
       </View>
       {all && top.length > 0 && (
         <View style={[card, { gap: spacing.stackGapSm }]}>

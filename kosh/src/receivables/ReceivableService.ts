@@ -36,16 +36,16 @@ export function summarizeByPerson(rows: Row[]): PersonSummary[] {
 }
 
 export async function addReceivable(
-  i: { personName: string; contactId?: string | null; amount: number; note?: string }, db: Database = database,
+  i: { personName: string; contactId?: string | null; amount: number; note?: string; iOwe?: boolean }, db: Database = database,
 ): Promise<Receivable> {
   const name = i.personName.trim();
   if (!name) throw new Error('Name is required');
   if (!Number.isSafeInteger(i.amount) || i.amount <= 0) throw new Error('Amount must be greater than zero');
   const note = i.note?.trim() || null;
   return db.write(async () => {
-    // They owe more: top up their open manual entry instead of starting a new one (bill-split entries stay tied to their bill).
+    // They owe more (or I do): top up their open manual entry instead of starting a new one (bill-split entries stay tied to their bill).
     const open = await db.get<Receivable>('receivables').query(Q.where('source', 'manual'), Q.where('settled_at', null), Q.sortBy('created_at', Q.desc)).fetch();
-    const same = open.find(r => (i.contactId && r.contactId === i.contactId) || norm(r.personName) === norm(name));
+    const same = open.find(r => !!r.iOwe === !!i.iOwe && ((i.contactId && r.contactId === i.contactId) || norm(r.personName) === norm(name)));
     if (same) {
       await same.update(r => {
         r.amount = same.amount + i.amount;
@@ -56,7 +56,7 @@ export async function addReceivable(
     }
     return db.get<Receivable>('receivables').create(r => {
       r.personName = name; r.contactId = i.contactId ?? null; r.amount = i.amount; r.amountRepaid = 0;
-      r.note = note; r.source = 'manual'; r.billSplitId = null; r.settledAt = null;
+      r.note = note; r.source = 'manual'; r.iOwe = !!i.iOwe; r.billSplitId = null; r.settledAt = null;
     });
   });
 }
@@ -107,4 +107,4 @@ export async function deleteReceivable(id: string, db: Database = database): Pro
 
 export const observeReceivables = (db: Database) =>
   db.get<Receivable>('receivables').query(Q.sortBy('created_at', Q.desc))
-    .observeWithColumns(['amount', 'amount_repaid', 'settled_at', 'person_name', 'contact_id', 'note']);
+    .observeWithColumns(['amount', 'amount_repaid', 'settled_at', 'person_name', 'contact_id', 'note', 'i_owe']);

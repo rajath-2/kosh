@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -44,6 +44,7 @@ function Sheet({ visible, onClose, onExited, children }: { visible: boolean; onC
       y.value = withSpring(0, motion.sheetSpring);
       shown.value = withTiming(1, { duration: motion.fadeMs });
     } else {
+      Keyboard.dismiss(); // a focused field that unmounts hands focus to the screen behind, e.g. History's search box
       shown.value = withTiming(0, { duration: motion.fadeMs });
       y.value = withTiming(height.value, { duration: 220 }, done => { if (done) runOnJS(onExited)(); });
     }

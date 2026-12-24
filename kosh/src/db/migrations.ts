@@ -27,5 +27,16 @@ export const migrations = schemaMigrations({
       ] }),
     ] },
     { toVersion: 5, steps: [addColumns({ table: 'transactions', columns: [{ name: 'note', type: 'string', isOptional: true }] })] },
+    { toVersion: 6, steps: [
+      addColumns({ table: 'transactions', columns: [
+        { name: 'not_transfer', type: 'boolean', isOptional: true },
+        { name: 'is_refund', type: 'boolean', isOptional: true },
+        { name: 'merged_guess', type: 'string', isOptional: true },
+        { name: 'repayment', type: 'string', isOptional: true },
+      ] }),
+      addColumns({ table: 'own_accounts', columns: [{ name: 'opening_at', type: 'number', isOptional: true }] }),
+      addColumns({ table: 'categories', columns: [{ name: 'icon', type: 'string', isOptional: true }] }),
+      addColumns({ table: 'receivables', columns: [{ name: 'i_owe', type: 'boolean', isOptional: true }] }),
+    ] },
   ],
 });
