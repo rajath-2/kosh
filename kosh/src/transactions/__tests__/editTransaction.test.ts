@@ -10,8 +10,10 @@ import { monthKey } from '@/lib/month';
 import { addReceivable, outstanding } from '@/receivables/ReceivableService';
 import { applyRepayment, declineRepayment, matchPerson, undoRepayment } from '@/receivables/RepaymentService';
 import { categorySpend, monthlySpend } from '@/totals/totals';
+import { inSpendMonth } from '@/budgets/BudgetService';
+import { monthDetail } from '@/trends/TrendsService';
 import { markAsTransfer, runPairMatching, unmarkTransfer } from '@/transfers/TransferService';
-import { deleteTransaction, editTransaction, markRefund } from '../TransactionService';
+import { deleteTransaction, editTransaction, markRefund, refundablePayments } from '../TransactionService';
 
 async function setup() {
   const db = await makeTestDb();
@@ -47,10 +49,26 @@ test('a refund lowers spending in its category and is not income; a debit cannot
   const { db, cat, keys, mk, spent } = await setup();
   const buy = await mk({ amount: 5000 });
   const back = await mk({ amount: 2000, direction: 'credit', categoryId: cat('money_received') });
-  await markRefund(back.id, cat('Food'), db);
+  await markRefund(back.id, buy, db);
   expect(await spent()).toBe(3000);
   expect(categorySpend([buy, back], cat('Food'), monthKey(new Date()), keys)).toBe(3000);
-  await expect(markRefund(buy.id, cat('Food'), db)).rejects.toThrow();
+  await expect(markRefund(buy.id, buy, db)).rejects.toThrow();
+});
+
+test('money back in a later month lowers the month of the payment, and follows it when its date is corrected', async () => {
+  const { db, cat, keys, mk } = await setup();
+  const buy = await mk({ amount: 300000, occurredAt: new Date(2026, 9, 31, 21) });
+  const back = await mk({ amount: 50000, direction: 'credit', categoryId: cat('money_received'), occurredAt: new Date(2026, 10, 1, 18) });
+  const small = await mk({ amount: 20000, occurredAt: new Date(2026, 10, 1, 9) });
+  expect((await refundablePayments(back, db)).map(t => t.id)).toEqual([buy.id]); // the small one is less than what came back
+  const spend = async (m: string) => monthlySpend(await db.get<Transaction>('transactions').query(inSpendMonth(m)).fetch(), m, keys);
+  await markRefund(back.id, buy, db);
+  expect([await spend('2026-10'), await spend('2026-11')]).toEqual([250000, 20000]);
+  expect(monthDetail([buy, back, small], '2026-11', ['2026-10', '2026-11'], new Date(2026, 10, 1, 20), keys)).toMatchObject({ total: 20000, prevTotal: 250000, prevToDate: 0, income: 0 });
+  await editTransaction(buy.id, { amount: 300000, merchantRaw: 'M', occurredAt: new Date(2026, 8, 30), accountRef: null }, db);
+  expect([await spend('2026-09'), await spend('2026-10'), await spend('2026-11')]).toEqual([250000, 0, 20000]);
+  await markRefund(back.id, { categoryId: cat('Food') }, db); // payment not in Kosh: counted when it arrived
+  expect(await spend('2026-11')).toBe(-30000);
 });
 
 test('"not a transfer" stays undone when pair matching runs again; marking it again re-allows it', async () => {

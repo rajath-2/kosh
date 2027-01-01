@@ -9,6 +9,7 @@ import { NeedsReviewBanner } from '@/components/NeedsReviewBanner';
 import { UpdateBanner } from '@/components/UpdateBanner';
 import { HomeNotices } from '@/components/HomeNotices';
 import { RepaymentCard } from '@/components/RepaymentCard';
+import { AccountCard } from '@/components/AccountCard';
 import { OwedCard } from '@/components/OwedCard';
 import { useOwnAccounts } from '@/hooks/useOwnAccounts';
 import { useMonthBalance } from '@/hooks/useMonthBalance';
@@ -52,6 +53,7 @@ export default function HomeScreen() {
         <HomeNotices />
         <UpdateBanner />
         <NeedsReviewBanner count={t.needsReviewCount} />
+        <AccountCard accounts={accounts} />
         <RepaymentCard />
         <OwedCard />
         <BudgetBars categories={t.categories} totals={t.budgetByCat} />

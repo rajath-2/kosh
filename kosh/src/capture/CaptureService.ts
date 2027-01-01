@@ -10,6 +10,7 @@ import { normalizeMerchantKey } from './merchantKey';
 import { attributeIngestedTransaction, attributeSource, accountForSource, linkedSmsSenders } from '@/accounts/OwnAccountService';
 import { applyDirectMatch, runPairMatching, systemCategoryId } from '@/transfers/TransferService';
 import { recomputeAll, recomputeForAccounts } from '@/accounts/BalanceService';
+import { refundablePayments } from '@/transactions/TransactionService';
 import { tryDirectMatch } from '@/transfers/directMatch';
 import { applyContactMatch, buildLabelUpdate, findContactMatch } from '@/contacts/ContactService';
 import type Contact from '@/db/models/Contact';
@@ -20,6 +21,7 @@ import { ParsedCapture, CaptureChannel } from './types';
 import { parseLearned, learnTemplate, sourceKey } from './learnedTemplates';
 import type Category from '@/db/models/Category';
 import { redact } from './redact';
+import { directionFromText } from './direction';
 import { isAllowedSmsSender } from './allowlists';
 import { scheduleBillReminders } from '@/reminders/billReminders';
 
@@ -28,7 +30,6 @@ const DEDUP_WINDOW_MS = 5 * 60 * 1000;
 
 const DOUBTFUL_WINDOW_MS = 60 * 1000; // names that point to different payees: only alerts that came together are one payment
 const REF_WINDOW_MS = 3 * 24 * 60 * 60 * 1000; // a bank can send the second SMS of a payment hours later
-const REFUND_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const REFUND = /\b(refund\w*|revers(al|ed))\b/i;
 const isRefundText = (t: Transaction) => REFUND.test(`${t.rawCaptureText} ${t.secondaryCaptureText ?? ''}`);
 
@@ -274,17 +275,11 @@ export class CaptureService {
    */
   private async fileRefund(txn: Transaction): Promise<void> {
     if (txn.direction !== 'credit' || !stillOpen(txn) || !isRefundText(txn)) return;
-    const at = txn.occurredAt.getTime();
-    const cats = await this.database.collections.get<Category>('categories').query(Q.where('system_key', null)).fetch();
-    const paid = await this.database.collections.get<Transaction>('transactions').query(
-      Q.where('direction', 'debit'), Q.where('status', 'categorized'), Q.where('amount', Q.gte(txn.amount)),
-      Q.where('category_id', Q.oneOf(cats.map(c => c.id))), Q.where('bill_split_id', null),
-      Q.where('occurred_at', Q.between(at - REFUND_WINDOW_MS, at)), Q.sortBy('occurred_at', Q.desc),
-    ).fetch();
+    const paid = await refundablePayments(txn, this.database);
     const sameAmount = paid.filter(p => p.amount === txn.amount);
     const original = paid.find(p => merchantSimilarity(p.merchantRaw, txn.merchantRaw) >= 0.5) ?? (sameAmount.length === 1 ? sameAmount[0] : null);
     if (!original) return;
-    await this.database.write(() => txn.update(t => { t.categoryId = original.categoryId; t.status = 'categorized'; t.isRefund = true; }));
+    await this.database.write(() => txn.update(t => { t.categoryId = original.categoryId; t.status = 'categorized'; t.isRefund = true; t.refundFor = original.occurredAt; }));
   }
 
   /** Received money that isn't a transfer is Money Received, like Money Sent for debits; it never needs review. */
@@ -434,6 +429,8 @@ export class CaptureService {
    */
   async updateUnparsed(transactionId: string, fields: { amount: number; merchantRaw: string; direction: 'debit' | 'credit' }, onlyIfStillUnparsed = false, learn = true): Promise<string> {
     const txn = await this.database.collections.get<Transaction>('transactions').find(transactionId);
+    // The model can take "debited ... and credited to SHOP" for money in; what a person typed stands.
+    if (onlyIfStillUnparsed) fields = { ...fields, direction: directionFromText(txn.rawCaptureText) ?? fields.direction };
     let skipped = false;
     let survivor: Transaction | null = null;
     await this.database.write(async () => {
@@ -483,6 +480,22 @@ export class CaptureService {
     try { await recomputeForAccounts([txn.accountRef], this.database); }
     catch (e) { console.error('balance recompute failed', e); }
     return transactionId;
+  }
+
+  /**
+   * Repairs payments whose app alert was read as money in: each becomes money out again, merged into the entry another
+   * alert made for it, or is filed like a new one. Returns how many. Repeating it changes nothing.
+   */
+  async fixDirections(): Promise<number> {
+    const uncategorizedId = await systemCategoryId('uncategorized', this.database);
+    const wrong = (await this.database.collections.get<Transaction>('transactions').query(
+      Q.where('capture_channel', 'notification'), Q.where('direction', 'credit'), Q.where('linked_transaction_id', null), Q.where('bill_split_id', null),
+    ).fetch()).filter(t => !t.isUnparsed && !t.repayment && directionFromText(t.rawCaptureText) === 'debit');
+    for (const t of wrong) {
+      await this.database.write(() => t.update(x => { x.categoryId = uncategorizedId; x.status = 'needs_review'; x.isRefund = null; x.refundFor = null; }));
+      await this.updateUnparsed(t.id, { amount: t.amount, merchantRaw: t.merchantRaw, direction: 'debit' }, false, false);
+    }
+    return wrong.length;
   }
 
   /**

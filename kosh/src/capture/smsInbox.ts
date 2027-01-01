@@ -41,7 +41,7 @@ export async function findBankSenders(): Promise<string[]> {
  * From now on rows older than the account count as already inside its opening balance, so importing last month's spending
  * doesn't lower today's balance. Older rows it already had stay counted, by folding them into the opening balance.
  */
-async function anchorOpeningBalances(db: Database): Promise<void> {
+export async function anchorOpeningBalances(db: Database): Promise<void> {
   const accounts = (await db.get<OwnAccount>('own_accounts').query().fetch()).filter(a => !a.openingAt);
   if (!accounts.length) return;
   const txns = await db.get<Transaction>('transactions').query().fetch();

@@ -42,14 +42,19 @@ export function budgetTotals(
   return out;
 }
 
+/** Rows a month's spending is made of: what happened in it, and later refunds of its payments. */
+export const inSpendMonth = (month: string) => {
+  const { start, end } = monthRange(month);
+  return Q.or(Q.where('occurred_at', Q.between(start, end)), Q.where('refund_for', Q.between(start, end)));
+};
+
 export async function getSystemKeyById(db: Database): Promise<SystemKeyById> {
   const cats = await db.get<Category>('categories').query().fetch();
   return Object.fromEntries(cats.map(c => [c.id, c.systemKey ?? undefined]));
 }
 
 export async function getMonthlyBudgetTotals(month: string, db: Database = defaultDatabase): Promise<{ [categoryId: string]: { spent: number; budget: number } }> {
-  const { start, end } = monthRange(month);
-  const txns = await db.get<Transaction>('transactions').query(Q.where('occurred_at', Q.between(start, end))).fetch();
+  const txns = await db.get<Transaction>('transactions').query(inSpendMonth(month)).fetch();
   const budgets = await db.get<Budget>('budgets').query().fetch();
   const keys = await getSystemKeyById(db);
   return budgetTotals(txns, budgets.map(b => b.categoryId), budgets, month, keys);

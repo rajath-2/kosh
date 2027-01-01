@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { Q } from '@nozbe/watermelondb';
 import { useDatabase } from '@/db/provider';
-import { monthKey, monthRange } from '@/lib/month';
-import { budgetTotals } from '@/budgets/BudgetService';
+import { monthKey } from '@/lib/month';
+import { budgetTotals, inSpendMonth } from '@/budgets/BudgetService';
 import { monthlySpend, categorySpend } from '@/totals/totals';
 import { donutSlices } from '@/totals/donut';
 import type Transaction from '@/db/models/Transaction';
@@ -12,7 +12,7 @@ import { observeNeedsReviewCount } from './transactionQueries';
 import type Budget from '@/db/models/Budget';
 
 // Columns the totals/rows depend on, so in-place edits (e.g. categorizing) re-emit.
-const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'merchant_raw', 'note', 'is_refund'];
+const TXN_COLS = ['category_id', 'amount', 'direction', 'status', 'bill_split_id', 'occurred_at', 'merchant_raw', 'note', 'is_refund', 'refund_for'];
 
 /** Live Home data for the selected month. Spend rules live in src/totals. */
 export function useMonthTotals() {
@@ -37,9 +37,8 @@ export function useMonthTotals() {
 
   useEffect(() => {
     setTxns([]); // don't show the previous month's rows until the new query emits
-    const { start, end } = monthRange(month);
     const subs = [
-      db.get<Transaction>('transactions').query(Q.where('occurred_at', Q.between(start, end)), Q.sortBy('occurred_at', Q.desc))
+      db.get<Transaction>('transactions').query(inSpendMonth(month), Q.sortBy('occurred_at', Q.desc))
         .observeWithColumns(TXN_COLS).subscribe(setTxns),
       db.get<Category>('categories').query().observeWithColumns(['name', 'system_key']).subscribe(setCategories),
       db.get<Budget>('budgets').query().observeWithColumns(['amount', 'month', 'category_id']).subscribe(setBudgets),
@@ -61,7 +60,7 @@ export function useMonthTotals() {
       // Only spending that has a budget counts against it; rent without a budget isn't "over".
       remaining: totalBudget ? Object.values(budgetByCat).reduce((n, x) => n + x.budget - x.spent, 0) : null, // null = no budgets set
       slices: donutSlices(txns, month, keys, names),
-      needsReviewCount, recentActivity: txns.slice(0, 5), budgetByCat,
+      needsReviewCount, recentActivity: txns.filter(t => monthKey(t.occurredAt) === month).slice(0, 5), budgetByCat,
     };
   }, [month, txns, categories, budgets, needsReviewCount]);
 }

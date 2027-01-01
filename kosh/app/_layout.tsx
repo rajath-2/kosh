@@ -18,6 +18,7 @@ import { isOnboardingDone, onOnboardingDone } from '@/onboarding/onboardingState
 import notifee from 'react-native-notify-kit';
 import { handleNotificationEvent } from '@/notifications/notificationEvents';
 import { SessionGate } from '@/auth/SessionGate';
+import { captureService } from '@/capture/CaptureService';
 import { reconcileImports } from '@/capture/reconcile';
 import { catchUpSms } from '@/capture/smsInbox';
 import { scheduleBillReminders } from '@/reminders/billReminders';
@@ -40,7 +41,7 @@ export default function RootLayout() {
 
   // Self-heal balances once per launch (after onboarding so the DB has accounts); non-blocking.
   useEffect(() => {
-    if (done && dbReady) reconcileImports(database).catch(e => console.error('import repair failed', e)).then(() => recomputeAll(database)).catch(e => console.error('balance recompute failed', e));
+    if (done && dbReady) captureService.fixDirections().catch(e => console.error('direction repair failed', e)).then(() => reconcileImports(database)).catch(e => console.error('import repair failed', e)).then(() => recomputeAll(database)).catch(e => console.error('balance recompute failed', e));
   }, [done, dbReady]);
 
   useEffect(() => notifee.onForegroundEvent(e => { handleNotificationEvent(e); }), []);

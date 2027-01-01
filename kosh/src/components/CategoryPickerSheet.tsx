@@ -4,17 +4,16 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useCategories } from '@/hooks/useCategories';
 import { captureService } from '@/capture/CaptureService';
 import { markAsTransfer } from '@/transfers/TransferService';
-import { markRefund } from '@/transactions/TransactionService';
 import { categoryIcon } from '@/format/categoryIcon';
 import { BlurSheet } from '@/components/BlurSheet';
 import { hapticLight } from '@/lib/haptics';
 import { useKoshTheme } from '@/theme/theme';
 import { spacing, typography } from '@/theme/tokens';
 
-type Props = { txnId: string | null; usage: Record<string, number>; onClose: () => void; refund?: boolean };
+type Props = { txnId: string | null; usage: Record<string, number>; onClose: () => void };
 
-/** Files a transaction under a category. With `refund` the pick is the category the money came back from. */
-export function CategoryPickerSheet({ txnId, usage, onClose, refund }: Props) {
+/** Files a transaction under a category. */
+export function CategoryPickerSheet({ txnId, usage, onClose }: Props) {
   const c = useKoshTheme();
   const { pickable, categories } = useCategories();
   const busy = useRef(false); // guards double-tap while the write is in flight
@@ -24,8 +23,7 @@ export function CategoryPickerSheet({ txnId, usage, onClose, refund }: Props) {
     if (busy.current) return;
     busy.current = true;
     try {
-      if (refund) { await markRefund(txnId!, categoryId); hapticLight(); }
-      else if (categoryId === transfer?.id) {
+      if (categoryId === transfer?.id) {
         const r = await markAsTransfer(txnId!);
         if (r) hapticLight();
         if (r === 'single') Alert.alert('Marked as transfer', "No matching entry from your other account was found, so only this one was marked. If it arrives later, mark it too.");
@@ -42,9 +40,9 @@ export function CategoryPickerSheet({ txnId, usage, onClose, refund }: Props) {
   return (
     <BlurSheet visible={!!txnId} onClose={onClose}>
       <View style={styles.sheet}>
-        <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>{refund ? 'Refund for which category?' : 'Choose category'}</Text>
+        <Text style={[typography.headlineMdMobile, { color: c.onSurface }]}>Choose category</Text>
         <ScrollView style={styles.list} contentContainerStyle={{ paddingRight: spacing.stackGapSm }} nestedScrollEnabled>
-          {categories.filter(x => (refund ? !x.systemKey : x === transfer || x === received || pickable.includes(x))).map(cat => (
+          {categories.filter(x => x === transfer || x === received || pickable.includes(x)).map(cat => (
             <Pressable key={cat.id} accessibilityRole="button" onPress={() => pick(cat.id)} style={styles.row}>
               <MaterialIcons name={cat.systemKey === 'money_sent' ? 'send' : cat.systemKey === 'internal_transfer' ? 'swap-horiz' : categoryIcon(cat.name, cat.systemKey, cat.icon)} size={24} color={c.onSecondaryContainer} />
               <Text style={[typography.bodyLg, styles.name, { color: c.onSurface }]}>{cat.name}</Text>

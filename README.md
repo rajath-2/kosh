@@ -49,7 +49,8 @@ Kosh turns the transaction alerts your bank and UPI apps already send into a cat
 - Built-in parsers for common bank SMS formats. Unfamiliar messages go to the on-device model or to you, and Kosh learns that message shape so the next one parses instantly.
 - Transfers between your own accounts are paired and excluded from spending. Money sent to contacts gets its own category and counts as spending.
 - Categories come from your past choices, then the on-device model, then a one-tap notification when Kosh is unsure.
-- Refunds reduce what you spent in the original category instead of counting as income.
+- Refunds, and friends paying you back, reduce what you spent in the category and month of the payment they are for, instead of counting as income.
+- A payment only a UPI app reported doesn't say which account it was on, so Home asks and then counts it in that balance.
 - Fix any entry: amount, payee, date or account. Search and filter your history.
 
 **Plan and review**

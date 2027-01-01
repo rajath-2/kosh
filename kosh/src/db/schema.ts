@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export const schema = appSchema({
-  version: 6,
+  version: 7,
   tables: [
     tableSchema({
       name: 'transactions',
@@ -20,7 +20,7 @@ export const schema = appSchema({
         { name: 'status', type: 'string', isIndexed: true }, // categorized | needs_review
         { name: 'linked_transaction_id', type: 'string', isOptional: true },
         { name: 'account_ref', type: 'string', isOptional: true },      // ALWAYS source attribution
-        { name: 'account_ref_type', type: 'string', isOptional: true }, // own_account only — contacts live in counterparty_contact_id
+        { name: 'account_ref_type', type: 'string', isOptional: true }, // own_account | none (user said so) — contacts live in counterparty_contact_id
         { name: 'counterparty_contact_id', type: 'string', isOptional: true, isIndexed: true }, // money-sent counterparty (fk → contacts)
         { name: 'bill_split_id', type: 'string', isOptional: true, isIndexed: true }, // reconciled original bill capture (fk → bill_splits)
         { name: 'notification_id', type: 'string', isOptional: true },
@@ -29,6 +29,7 @@ export const schema = appSchema({
         { name: 'note', type: 'string', isOptional: true }, // user's own words ("coffee powder"); never from capture
         { name: 'not_transfer', type: 'boolean', isOptional: true }, // v6: user said "not a transfer"; automatic pairing skips it
         { name: 'is_refund', type: 'boolean', isOptional: true },    // v6: a credit that lowers its category's spend
+        { name: 'refund_for', type: 'number', isOptional: true },    // v7: when the payment it refunds was made; spending drops in that month
         { name: 'merged_guess', type: 'string', isOptional: true },  // v6: JSON MergedGuess: a copy merged without proof, kept so the user can split it off
         { name: 'repayment', type: 'string', isOptional: true },     // v6: '' = user said it isn't one; else JSON [{id, amount}] of receivables it paid
         { name: 'occurred_at', type: 'number', isIndexed: true },

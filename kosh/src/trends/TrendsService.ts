@@ -1,5 +1,5 @@
 import { monthKey, shiftMonth } from '@/lib/month';
-import { categorySpend, isSpend, monthlySpend, type SystemKeyById, type TotalsRow } from '@/totals/totals';
+import { categorySpend, isSpend, monthlySpend, spendDate, type SystemKeyById, type TotalsRow } from '@/totals/totals';
 import { normalizeMerchantKey } from '@/capture/merchantKey';
 
 export type TrendRow = TotalsRow;
@@ -78,7 +78,7 @@ export function monthDetail<T extends TrendRow & { merchantRaw?: string }>(txns:
   const others = months.filter(m => m !== month && m !== monthKey(now)).map(m => monthlySpend(txns, m, keys)).filter(v => v > 0); // a partial month would drag the average down
   const days = current ? now.getDate() : daysIn(month);
   // Last month's rows to compare against: all of it, or up to the same day while this month is still running.
-  const before = txns.filter(t => monthKey(t.occurredAt) === prev && (!current || t.occurredAt.getDate() <= days));
+  const before = txns.filter(t => monthKey(spendDate(t)) === prev && (!current || spendDate(t).getDate() <= days));
   const cats = [...new Set(spends.map(t => t.categoryId))]
     .map(id => ({ id, amount: categorySpend(txns, id, month, keys) }))
     .filter(x => x.amount > 0)

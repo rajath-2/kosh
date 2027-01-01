@@ -26,13 +26,14 @@ export default class Transaction extends Model {
   @field('status') status!: 'categorized' | 'needs_review';
   @field('linked_transaction_id') linkedTransactionId!: string | null;
   @field('account_ref') accountRef!: string | null;      // ALWAYS source attribution
-  @field('account_ref_type') accountRefType!: 'own_account' | null;  // own_account only — contacts live in counterparty_contact_id
+  @field('account_ref_type') accountRefType!: 'own_account' | 'none' | null;  // none = user said it's in no account of theirs; contacts live in counterparty_contact_id
   @field('counterparty_contact_id') counterpartyContactId!: string | null; // money-sent counterparty (fk → contacts)
   @field('bill_split_id') billSplitId!: string | null;   // reconciled original bill capture (fk → bill_splits)
   @field('capture_sources') captureSources!: string | null; // "<source>|<hash>" per line; null on pre-v4 rows
   @field('note') note!: string | null;
   @field('not_transfer') notTransfer!: boolean | null;
   @field('is_refund') isRefund!: boolean | null;
+  @date('refund_for') refundFor!: Date | null; // when the payment it refunds was made; null = not known
   @field('merged_guess') mergedGuess!: string | null;
   @field('repayment') repayment!: string | null; // see RepaymentService
   @date('occurred_at') occurredAt!: Date;

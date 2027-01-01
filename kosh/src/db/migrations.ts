@@ -38,5 +38,6 @@ export const migrations = schemaMigrations({
       addColumns({ table: 'categories', columns: [{ name: 'icon', type: 'string', isOptional: true }] }),
       addColumns({ table: 'receivables', columns: [{ name: 'i_owe', type: 'boolean', isOptional: true }] }),
     ] },
+    { toVersion: 7, steps: [addColumns({ table: 'transactions', columns: [{ name: 'refund_for', type: 'number', isOptional: true }] })] },
   ],
 });

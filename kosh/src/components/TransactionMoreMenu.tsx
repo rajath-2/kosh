@@ -5,7 +5,7 @@ import type Category from '@/db/models/Category';
 import { ActionSheet, type SheetAction } from '@/components/ActionSheet';
 import { NoteSheet } from '@/components/NoteSheet';
 import { RecipientLabelSheet } from '@/components/RecipientLabelSheet';
-import { CategoryPickerSheet } from '@/components/CategoryPickerSheet';
+import { RefundSheet } from '@/components/RefundSheet';
 import { EditTransactionSheet } from '@/components/EditTransactionSheet';
 import { splitOf, undoSplit } from '@/billsplit/BillSplitService';
 import { captureService } from '@/capture/CaptureService';
@@ -29,7 +29,7 @@ export function useTransactionMore(categories: Record<string, Category>) {
   const [labelTxn, setLabelTxn] = useState<Transaction | null>(null);
   const [nameTxn, setNameTxn] = useState<Transaction | null>(null);
   const [editTxn, setEditTxn] = useState<Transaction | null>(null);
-  const [refundId, setRefundId] = useState<string | null>(null);
+  const [refundTxn, setRefundTxn] = useState<Transaction | null>(null);
   const [payers, setPayers] = useState<SheetAction[] | null>(null);
   const owed = useReceivables() ?? [];
   const attempt = (what: string, run: Promise<unknown>) => { run.catch(e => { console.error(`${what} failed`, e); Alert.alert('Something went wrong', 'Please try again.'); }); };
@@ -78,7 +78,7 @@ export function useTransactionMore(categories: Record<string, Category>) {
       ...(isTransfer
         ? [{ label: 'Not a transfer', icon: 'call-split' as const, onPress: () => { unmarkTransfer(t.id).catch(e => console.error('unmark transfer failed', e)); } }] : []),
       ...(t.mergedGuess && editable ? [{ label: 'These were two payments', icon: 'call-split' as const, onPress: () => confirmSplitMerged(t) }] : []),
-      ...(credit && !t.isRefund ? [{ label: "It's a refund", icon: 'undo' as const, onPress: () => setRefundId(t.id) }] : []),
+      ...(credit ? [{ label: t.isRefund ? 'Change refunded payment' : "It's a refund", icon: 'undo' as const, onPress: () => setRefundTxn(t) }] : []),
       ...(credit && t.isRefund && received ? [{ label: 'Not a refund', icon: 'undo' as const, onPress: () => attempt('unmark refund', captureService.applyCategory(t.id, received.id, 'app')) }] : []),
       ...(credit && owed.some(r => !r.iOwe && !r.settledAt) ? [{ label: "It's a repayment", icon: 'handshake' as const, onPress: () => pickPayer(t) }] : []),
       ...(t.repayment ? [{ label: 'Undo repayment', icon: 'undo' as const, onPress: () => attempt('undo repayment', undoRepayment(t.id)) }] : []),
@@ -92,7 +92,7 @@ export function useTransactionMore(categories: Record<string, Category>) {
       <ActionSheet title={more?.title} actions={more?.actions ?? null} onClose={() => setMore(null)} />
       <ActionSheet title="Who paid you back?" actions={payers} onClose={() => setPayers(null)} />
       <EditTransactionSheet txn={editTxn} onClose={() => setEditTxn(null)} />
-      <CategoryPickerSheet refund txnId={refundId} usage={{}} onClose={() => setRefundId(null)} />
+      <RefundSheet txn={refundTxn} onClose={() => setRefundTxn(null)} />
       <NoteSheet txnId={noteTxn?.id ?? null} initial={noteTxn?.note ?? ''} onClose={() => setNoteTxn(null)} />
       <NoteSheet txnId={nameTxn?.id ?? null} initial="" onClose={() => setNameTxn(null)}
         title={nameTxn?.direction === 'credit' ? 'Who sent this?' : 'Who was this paid to?'} label="Name" onSave={setMerchantName} />

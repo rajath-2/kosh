@@ -46,23 +46,41 @@ export async function editTransaction(id: string, e: TransactionEdit, db: Databa
     const refusal = editRefusal(txn);
     if (refusal) throw new Error(refusal);
     before = txn.accountRef;
+    // Refunds follow the payment they are for to its new date.
+    const refunds = txn.direction === 'debit' ? await db.get<Transaction>('transactions').query(Q.where('refund_for', txn.occurredAt.getTime()), Q.where('category_id', txn.categoryId)).fetch() : [];
     onAccepted?.();
-    await txn.update(t => {
+    await db.batch(...refunds.map(r => r.prepareUpdate(t => { t.refundFor = e.occurredAt; })), txn.prepareUpdate(t => {
       t.amount = e.amount; t.merchantRaw = e.merchantRaw.trim(); t.occurredAt = e.occurredAt;
       t.accountRef = e.accountRef; t.accountRefType = e.accountRef ? 'own_account' : null;
-    });
+    }));
   });
   try { await recomputeForAccounts([before, e.accountRef], db); } catch (err) { console.error('balance recompute failed', err); }
   await checkOverspend(id, db);
 }
 
-/** Files received money as a refund: it lowers what you spent in that category instead of counting as income. */
-export async function markRefund(id: string, categoryId: string, db: Database = defaultDatabase): Promise<void> {
+const REFUND_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** Payments this credit could be a refund of, or a friend's share of: at least as big, in the 90 days before it, latest first. */
+export async function refundablePayments(credit: Transaction, db: Database = defaultDatabase): Promise<Transaction[]> {
+  const at = credit.occurredAt.getTime();
+  const cats = await db.get<Category>('categories').query(Q.where('system_key', null)).fetch();
+  return db.get<Transaction>('transactions').query(
+    Q.where('direction', 'debit'), Q.where('status', 'categorized'), Q.where('amount', Q.gte(credit.amount)),
+    Q.where('category_id', Q.oneOf(cats.map(c => c.id))), Q.where('bill_split_id', null),
+    Q.where('occurred_at', Q.between(at - REFUND_WINDOW_MS, at)), Q.sortBy('occurred_at', Q.desc),
+  ).fetch();
+}
+
+/**
+ * Files received money as a refund: it lowers what you spent in that category instead of counting as income, in the month
+ * of the payment it is for. Without that payment's date it counts in the month it arrived.
+ */
+export async function markRefund(id: string, of: { categoryId: string; occurredAt?: Date }, db: Database = defaultDatabase): Promise<void> {
   await db.write(async () => {
     const txn = await db.get<Transaction>('transactions').find(id);
-    const category = await db.get<Category>('categories').find(categoryId);
+    const category = await db.get<Category>('categories').find(of.categoryId);
     if (txn.direction !== 'credit' || category.systemKey || editRefusal(txn)) throw new Error("This entry can't be marked as a refund.");
-    await txn.update(t => { t.categoryId = categoryId; t.status = 'categorized'; t.isRefund = true; });
+    await txn.update(t => { t.categoryId = of.categoryId; t.status = 'categorized'; t.isRefund = true; t.refundFor = of.occurredAt ?? null; });
   });
   try { await cancelFallback(id); } catch (e) { console.error('fallback cancel failed', e); }
 }

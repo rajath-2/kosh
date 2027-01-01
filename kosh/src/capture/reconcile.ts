@@ -102,7 +102,7 @@ export async function reconcileImports(db: Database = defaultDatabase, gained: R
           t.linkedTransactionId = null; t.confidence = null; t.categoryId = credit ? system.money_received : system.uncategorized; t.status = credit ? 'categorized' : 'needs_review';
         });
         if (free && old.status === 'needs_review' && sms.status === 'categorized' && !partner) change(old, t => {
-          t.categoryId = sms.categoryId; t.status = 'categorized'; t.confidence = sms.confidence; t.isRefund = sms.isRefund; t.counterpartyContactId = sms.counterpartyContactId;
+          t.categoryId = sms.categoryId; t.status = 'categorized'; t.confidence = sms.confidence; t.isRefund = sms.isRefund; t.refundFor = sms.refundFor; t.counterpartyContactId = sms.counterpartyContactId;
         });
       }
       closed.push(sms.id);

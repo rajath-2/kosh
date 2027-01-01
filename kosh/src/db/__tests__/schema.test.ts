@@ -2,7 +2,7 @@ import { appSchema } from '@nozbe/watermelondb';
 import { schema } from '../schema';
 import { migrations } from '../migrations';
 
-test('schema version is 6', () => expect(schema.version).toBe(6));
+test('schema version is 7', () => expect(schema.version).toBe(7));
 
 test('transactions has required indexed columns', () => {
   const t = schema.tables.transactions;

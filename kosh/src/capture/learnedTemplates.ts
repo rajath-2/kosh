@@ -1,6 +1,7 @@
 import { Q, Database } from '@nozbe/watermelondb';
 import CaptureTemplate from '@/db/models/CaptureTemplate';
 import { CaptureChannel, ParsedCapture } from './types';
+import { directionFromText } from './direction';
 
 // Learned message shapes: when the model (or the user) fills an unknown capture, the filled amount and merchant
 // must appear verbatim in the text (that also checks the model didn't invent them). The text around them, with every
@@ -60,7 +61,7 @@ export async function parseLearned(db: Database, channel: CaptureChannel, source
   const templates = await db.get<CaptureTemplate>('capture_templates').query(Q.where('source_key', sourceKey(channel, source))).fetch();
   for (const t of templates) {
     const hit = applyTemplate(t, text);
-    if (hit) return { ...hit, direction: t.direction, timestamp: receivedAt };
+    if (hit) return { ...hit, direction: directionFromText(text) ?? t.direction, timestamp: receivedAt };
   }
   return null;
 }

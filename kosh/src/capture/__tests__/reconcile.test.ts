@@ -10,6 +10,7 @@ import type OwnAccount from '@/db/models/OwnAccount';
 import type Transaction from '@/db/models/Transaction';
 import { CaptureService } from '../CaptureService';
 import { reconcileImports } from '../reconcile';
+import { assignAccount, isOverdue, withoutAccount } from '../assignAccount';
 import { importPastSms, type InboxSms } from '../smsInbox';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -166,4 +167,34 @@ test('a transfer typed in by hand, or with one SMS far later, is not spending an
   for (const t of all) { expect(t.categoryId).toBe(internal); expect(all.find(o => o.id === t.linkedTransactionId)?.linkedTransactionId).toBe(t.id); }
   await recomputeAll(db);
   expect([acc.currentBalance, other.currentBalance]).toEqual([1_000_000 - 120_000, 120_000]);
+});
+
+test('a UPI app payment without an account is asked about, and counts in the balance once it has one', async () => {
+  const t = await fromApp(50_000, Date.now() - HOUR);
+  await db.write(() => t.update(x => { x.direction = 'credit'; }));
+  const fresh = await fromApp(1_000, Date.now()); // its bank SMS may still come
+  const cash = await typedIn(2_000, Date.now() - HOUR, null);
+  const asked = async () => (await withoutAccount(db).fetch()).filter(isOverdue).map(x => x.id);
+  expect(await asked()).toEqual([t.id]);
+  expect([fresh.accountRef, cash.accountRef]).toEqual([null, null]);
+  expect((await money()).balance).toBe(1_000_000);
+  await assignAccount(t.id, acc.id, db);
+  expect(acc.currentBalance).toBe(1_050_000);
+  expect(await asked()).toEqual([]);
+});
+
+test('giving a payment its account keeps an Update balance made after it true; "none" stops the question and changes nothing', async () => {
+  const t = await fromApp(50_000, day(3)), other = await fromApp(7_000, day(3) + HOUR, 'Ravi');
+  await balanceSetTo(950_000, day(2));
+  await assignAccount(t.id, acc.id, db);
+  expect((await money()).balance).toBe(950_000);
+  await assignAccount(other.id, null, db);
+  expect((await money()).balance).toBe(950_000);
+  expect(await withoutAccount(db).fetchCount()).toBe(0);
+});
+
+test('a payment from before the account was added is already inside its opening balance', async () => {
+  const t = await fromApp(50_000, day(25));
+  await assignAccount(t.id, acc.id, db);
+  expect((await money()).balance).toBe(1_000_000);
 });

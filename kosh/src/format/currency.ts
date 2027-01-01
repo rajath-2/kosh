@@ -1,3 +1,5 @@
+import { directionFromText } from '@/capture/direction';
+
 // Rupees (number or text like "1,250.50", "₹450", "Rs. 45") -> integer paise; NaN if unusable.
 export function toPaise(v: unknown): number {
   const n = typeof v === 'string' ? parseFloat(v.replace(/,|₹|rs\.?|inr|\s/gi, '')) : v;
@@ -24,6 +26,6 @@ export function formatINRCompact(paise: number): string {
 export function guessFromMessage(text: string): { amount: string; direction: 'debit' | 'credit' } {
   return {
     amount: /(?:rs\.?|inr|₹)\s*:?\s*(\d[\d,]*(?:\.\d+)?)/i.exec(text)?.[1] ?? '',
-    direction: /\b(credited|received|refund(ed)?)\b/i.test(text) && !/\b(debited|spent|sent|paid)\b/i.test(text) ? 'credit' : 'debit',
+    direction: directionFromText(text) ?? (/\brefund(ed)?\b/i.test(text) && !/\b(debited|spent|sent|paid)\b/i.test(text) ? 'credit' : 'debit'),
   };
 }
